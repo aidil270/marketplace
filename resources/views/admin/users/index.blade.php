@@ -164,6 +164,36 @@
                                                 >
                                                     Pulihkan Akun
                                                 </button>
+                                                @if (! $u->isAdmin())
+                                                    @php
+                                                        $hasTxHistory = ($u->orders_count ?? 0) > 0
+                                                            || ($u->payment_groups_count ?? 0) > 0
+                                                            || ($u->reviews_count ?? 0) > 0
+                                                            || ($u->complaints_count ?? 0) > 0
+                                                            || $u->store !== null;
+                                                    @endphp
+                                                    <button
+                                                        type="button"
+                                                        @click="openForceDeleteModal({{ Js::from([
+                                                            'id' => $u->id,
+                                                            'name' => $u->name,
+                                                            'email' => $u->email,
+                                                            'role' => $u->role?->name ?? 'Pembeli',
+                                                            'deleted_at' => $u->deleted_at ? $u->deleted_at->translatedFormat('d M Y, H:i') : '-',
+                                                            'orders_count' => $u->orders_count ?? 0,
+                                                            'has_history' => $hasTxHistory,
+                                                            'action' => route('admin.users.force-destroy', $u->id),
+                                                        ]) }})"
+                                                        title="Hapus Permanen"
+                                                        aria-label="Hapus Permanen"
+                                                        class="min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold transition inline-flex items-center justify-center gap-1.5 bg-red-600 hover:bg-red-700 text-white shadow-sm"
+                                                    >
+                                                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                                        </svg>
+                                                        <span>Hapus Permanen</span>
+                                                    </button>
+                                                @endif
                                             @elseif ($u->id !== auth()->id())
                                                 <form method="POST" action="{{ route('admin.users.toggle-status', $u->id) }}" onsubmit="return confirm('Apakah Anda yakin ingin mengubah status akun pengguna ini?');">
                                                     @csrf
@@ -528,6 +558,98 @@
                 </form>
             </div>
         </div>
+
+        <!-- Modal Konfirmasi Hapus Akun Secara Permanen -->
+        <div
+            x-show="forceDeleteModalOpen"
+            x-cloak
+            @keydown.escape.window="if (!isSubmitting) forceDeleteModalOpen = false"
+            class="fixed inset-0 z-50 flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="force-delete-user-modal-title"
+        >
+            <div x-show="forceDeleteModalOpen" @click="if (!isSubmitting) forceDeleteModalOpen = false" class="fixed inset-0 bg-slate-950/60 backdrop-blur-sm"></div>
+            <div x-show="forceDeleteModalOpen" class="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 p-6 space-y-4">
+                <div class="flex items-start gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                        </svg>
+                    </div>
+                    <div>
+                        <h3 id="force-delete-user-modal-title" class="text-base font-extrabold text-slate-900">Hapus Akun Secara Permanen?</h3>
+                        <p class="text-xs text-slate-600 mt-1">
+                            Akun ini akan dihapus secara permanen dan tidak dapat dipulihkan. Email akun dapat digunakan kembali untuk pendaftaran akun baru.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="bg-slate-50 rounded-xl border border-slate-200 p-3.5 text-xs space-y-1.5" x-show="selectedForceUser">
+                    <div class="flex justify-between gap-2">
+                        <span class="text-slate-500">Nama Pengguna:</span>
+                        <span class="font-bold text-slate-900" x-text="selectedForceUser?.name"></span>
+                    </div>
+                    <div class="flex justify-between gap-2">
+                        <span class="text-slate-500">Email Pengguna:</span>
+                        <span class="font-medium text-slate-800" x-text="selectedForceUser?.email"></span>
+                    </div>
+                    <div class="flex justify-between gap-2">
+                        <span class="text-slate-500">Role:</span>
+                        <span class="font-semibold text-slate-800" x-text="selectedForceUser?.role"></span>
+                    </div>
+                    <div class="flex justify-between gap-2">
+                        <span class="text-slate-500">Tanggal Penghapusan:</span>
+                        <span class="font-semibold text-slate-800" x-text="selectedForceUser?.deleted_at"></span>
+                    </div>
+                    <div class="flex justify-between gap-2">
+                        <span class="text-slate-500">Riwayat Transaksi:</span>
+                        <span class="font-semibold text-slate-800" x-text="selectedForceUser?.has_history ? (selectedForceUser.orders_count + ' pesanan / data historis') : 'Tidak ada riwayat transaksi'"></span>
+                    </div>
+                </div>
+
+                <div x-show="selectedForceUser?.has_history" class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 font-medium">
+                    Identitas akun akan dihapus permanen dan dianonimkan menjadi "Pengguna Terhapus", sementara catatan transaksi yang diperlukan tetap disimpan.
+                </div>
+
+                <form method="POST" :action="selectedForceUser?.action" @submit="isSubmitting = true" class="space-y-3 pt-1">
+                    @csrf
+                    @method('DELETE')
+                    <div>
+                        <label for="force_confirm_text" class="block text-xs font-bold text-slate-700 mb-1">
+                            Ketik <span class="font-mono text-red-600">HAPUS</span> untuk melanjutkan.
+                        </label>
+                        <input
+                            id="force_confirm_text"
+                            type="text"
+                            name="confirm_text"
+                            x-model="forceConfirmText"
+                            autocomplete="off"
+                            placeholder="HAPUS"
+                            class="w-full text-xs font-mono uppercase border-slate-300 rounded-xl focus:ring-red-500 focus:border-red-500 shadow-sm"
+                        />
+                    </div>
+
+                    <div class="flex items-center justify-end gap-2.5 pt-2">
+                        <button
+                            type="button"
+                            @click="forceDeleteModalOpen = false"
+                            :disabled="isSubmitting"
+                            class="min-h-[40px] px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 transition"
+                        >
+                            Batal
+                        </button>
+                        <button
+                            type="submit"
+                            :disabled="isSubmitting || forceConfirmText !== 'HAPUS'"
+                            class="min-h-[40px] px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold shadow-sm transition"
+                        >
+                            <span x-text="isSubmitting ? 'Menghapus...' : 'Hapus Permanen'"></span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
     </div>
 
     @push('scripts')
@@ -539,8 +661,11 @@
                 showPasswordConfirm: false,
                 deleteModalOpen: false,
                 restoreModalOpen: false,
+                forceDeleteModalOpen: false,
                 selectedUser: null,
                 selectedRestoreUser: null,
+                selectedForceUser: null,
+                forceConfirmText: '',
                 isSubmitting: false,
 
                 openCreateModal() {
@@ -560,6 +685,13 @@
                     this.selectedRestoreUser = user;
                     this.isSubmitting = false;
                     this.restoreModalOpen = true;
+                },
+
+                openForceDeleteModal(user) {
+                    this.selectedForceUser = user;
+                    this.forceConfirmText = '';
+                    this.isSubmitting = false;
+                    this.forceDeleteModalOpen = true;
                 }
             };
         }

@@ -13,7 +13,7 @@ class ProductController extends Controller
     {
         $categories = Category::where('is_active', true)
             ->whereNull('parent_id')
-            ->withCount('products')
+            ->withCount(['products' => fn ($query) => $query->available()])
             ->get();
 
         $query = Product::available()

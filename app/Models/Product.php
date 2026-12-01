@@ -122,7 +122,11 @@ class Product extends Model
             })
             ->whereHas('store', function ($sq) {
                 $sq->where('is_active', true)
-                    ->where('verification_status', 'approved');
+                    ->where('verification_status', 'approved')
+                    ->whereHas('user', function ($uq) {
+                        $uq->whereNull('deleted_at')
+                            ->where('is_active', true);
+                    });
             });
     }
 

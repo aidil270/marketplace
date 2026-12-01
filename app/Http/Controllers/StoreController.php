@@ -18,6 +18,9 @@ class StoreController extends Controller
         $store = Store::where('slug', $slug)
             ->where('is_active', true)
             ->where('verification_status', 'approved')
+            ->whereHas('user', function ($uq) {
+                $uq->whereNull('deleted_at')->where('is_active', true);
+            })
             ->firstOrFail();
 
         // Rating rata-rata & ulasan
@@ -27,17 +30,16 @@ class StoreController extends Controller
             ? round((float) Review::whereIn('product_id', $productIds)->avg('rating'), 1) 
             : 0.0;
 
-        $totalProductsCount = $store->products()->where('is_active', true)->count();
+        $totalProductsCount = $store->products()->available()->count();
 
         // Kategori produk yang dimiliki toko ini
         $categories = Category::whereHas('products', function ($query) use ($store) {
-            $query->where('store_id', $store->id)->where('is_active', true);
+            $query->where('store_id', $store->id)->available();
         })->get();
 
         // Query produk toko
         $productsQuery = $store->products()
-            ->where('is_active', true)
-            ->where('stock', '>', 0)
+            ->available()
             ->with(['primaryImage', 'category']);
 
         // Filter kata kunci

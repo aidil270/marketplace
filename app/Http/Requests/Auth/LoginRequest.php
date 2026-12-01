@@ -46,7 +46,7 @@ class LoginRequest extends FormRequest
 
         if (! Auth::attempt($credentials, $this->boolean('remember'))) {
             $user = \App\Models\User::withTrashed()->where('email', $this->email)->first();
-            if ($user && $user->trashed()) {
+            if ($user && ($user->trashed() || $user->isPermanentlyDeleted())) {
                 throw ValidationException::withMessages([
                     'email' => 'Akun Anda telah dihapus dan tidak dapat digunakan untuk masuk.',
                 ]);

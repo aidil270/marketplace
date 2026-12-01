@@ -40,9 +40,17 @@ class CartService
     {
         $quantity = max(1, $quantity);
 
-        $product = Product::with('store')->findOrFail($productId);
+        $product = Product::with('store.user')->findOrFail($productId);
 
-        if (! $product->is_active || ! $product->store || ! $product->store->is_active || $product->store->verification_status !== 'approved') {
+        if (
+            ! $product->is_active
+            || ! $product->store
+            || ! $product->store->is_active
+            || $product->store->verification_status !== 'approved'
+            || ! $product->store->user
+            || $product->store->user->trashed()
+            || ! $product->store->user->is_active
+        ) {
             throw new Exception('Produk atau toko saat ini tidak aktif atau belum diverifikasi.');
         }
 

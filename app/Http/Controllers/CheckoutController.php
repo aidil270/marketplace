@@ -204,7 +204,15 @@ class CheckoutController extends Controller
             $variant = $item->variant;
             $availableStock = $variant ? $variant->stock : $product->stock;
 
-            if (! $product->is_active || ! $product->store || ! $product->store->is_active || $product->store->verification_status !== 'approved') {
+            if (
+                ! $product->is_active
+                || ! $product->store
+                || ! $product->store->is_active
+                || $product->store->verification_status !== 'approved'
+                || ! $product->store->user
+                || $product->store->user->trashed()
+                || ! $product->store->user->is_active
+            ) {
                 return redirect()->route('cart.index')->with(
                     'error',
                     "Produk {$product->name} tidak dapat diproses karena toko belum diverifikasi atau sedang dinonaktifkan."

@@ -19,10 +19,10 @@ class HomeController extends Controller
             ->orderBy('sort_order')
             ->get();
 
-        // 2. Kategori utama dengan jumlah produk
+        // 2. Kategori utama dengan jumlah produk tersedia (konsisten dengan katalog)
         $categories = Category::where('is_active', true)
             ->whereNull('parent_id')
-            ->withCount('products')
+            ->withCount(['products' => fn ($query) => $query->available()])
             ->orderBy('name')
             ->take(8)
             ->get();

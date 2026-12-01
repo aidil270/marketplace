@@ -6,9 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreAdminUserRequest;
 use App\Models\AdminAuditLog;
 use App\Models\Complaint;
+use App\Models\Conversation;
+use App\Models\Message;
 use App\Models\Order;
 use App\Models\PaymentGroup;
 use App\Models\Role;
+use App\Models\Store;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,6 +19,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class AdminUserController extends Controller
@@ -27,11 +31,11 @@ class AdminUserController extends Controller
     {
         $roles = Role::orderBy('name')->get();
 
-        $query = User::with(['role', 'store'])->withCount('orders');
+        $query = User::with(['role', 'store'])->withCount(['orders', 'reviews', 'complaints', 'paymentGroups']);
 
         // Filter Status Akun (default: belum dihapus)
         if ($request->status === 'trashed') {
-            $query->onlyTrashed();
+            $query->onlyTrashed()->whereNull('permanently_deleted_at');
         } elseif ($request->status === 'active') {
             $query->where('is_active', true);
         } elseif ($request->status === 'inactive') {
@@ -59,7 +63,7 @@ class AdminUserController extends Controller
             ? $query->latest('deleted_at')->paginate(10)->withQueryString()
             : $query->latest()->paginate(10)->withQueryString();
 
-        $trashedCount = User::onlyTrashed()->count();
+        $trashedCount = User::onlyTrashed()->whereNull('permanently_deleted_at')->count();
 
         return view('admin.users.index', compact('users', 'roles', 'trashedCount'));
     }
@@ -243,6 +247,7 @@ class AdminUserController extends Controller
         try {
             $result = DB::transaction(function () use ($user, $adminId) {
                 $target = User::onlyTrashed()
+                    ->whereNull('permanently_deleted_at')
                     ->whereKey($user)
                     ->lockForUpdate()
                     ->firstOrFail();
@@ -271,6 +276,153 @@ class AdminUserController extends Controller
 
         return redirect()->route('admin.users.index', ['status' => 'trashed'])
             ->with('success', "Akun pengguna {$result['name']} berhasil dipulihkan.");
+    }
+
+    /**
+     * Hapus permanen akun yang sudah di-soft-delete:
+     * - Jika tidak memiliki riwayat transaksi: hapus permanen dari tabel users.
+     * - Jika memiliki riwayat transaksi: anonimkan permanen agar email dapat dipakai kembali tanpa merusak histori.
+     */
+    public function forceDestroy(Request $request, int $user): RedirectResponse
+    {
+        $request->validate([
+            'confirm_text' => ['required', 'string', 'in:HAPUS'],
+        ], [
+            'confirm_text.required' => 'Ketik HAPUS untuk mengonfirmasi penghapusan permanen.',
+            'confirm_text.in' => 'Konfirmasi tidak sesuai. Ketik HAPUS dengan huruf kapital.',
+        ]);
+
+        $adminId = (int) Auth::id();
+
+        try {
+            $result = DB::transaction(function () use ($user, $adminId) {
+                $target = User::withTrashed()
+                    ->with(['role', 'store'])
+                    ->whereKey($user)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if ($target->id === $adminId) {
+                    $this->recordAudit($adminId, $target->id, 'force_delete_user', 'rejected', 'Self permanent deletion blocked');
+
+                    return ['ok' => false, 'message' => 'Anda tidak dapat menghapus permanen akun Anda sendiri.'];
+                }
+
+                if ($target->isAdmin()) {
+                    $this->recordAudit($adminId, $target->id, 'force_delete_user', 'rejected', 'Admin permanent deletion blocked');
+
+                    return ['ok' => false, 'message' => 'Akun administrator tidak dapat dihapus permanen.'];
+                }
+
+                if (! $target->trashed()) {
+                    return ['ok' => false, 'message' => 'Hapus permanen hanya tersedia untuk akun yang telah melalui proses Soft Delete.'];
+                }
+
+                if ($target->isPermanentlyDeleted()) {
+                    return ['ok' => false, 'message' => 'Akun ini sudah dihapus permanen sebelumnya.'];
+                }
+
+                if ($this->hasActiveTransactionsOrComplaints($target)) {
+                    $this->recordAudit($adminId, $target->id, 'force_delete_user', 'rejected', 'Active transactions or complaints exist');
+
+                    return [
+                        'ok' => false,
+                        'message' => 'Akun tidak dapat dihapus permanen karena masih memiliki transaksi atau komplain yang belum diselesaikan.',
+                    ];
+                }
+
+                $hasHistory = $this->hasHistoricalRecords($target);
+
+                // Bersihkan data autentikasi & preferensi pribadi yang tidak diperlukan
+                DB::table('sessions')->where('user_id', $target->id)->delete();
+                DB::table('password_reset_tokens')->where('email', $target->email)->delete();
+                DB::table('notifications')
+                    ->where('notifiable_type', User::class)
+                    ->where('notifiable_id', $target->id)
+                    ->delete();
+                $target->wishlists()->delete();
+                $target->addresses()->withTrashed()->forceDelete();
+
+                if ($cart = $target->cart) {
+                    $cart->items()->delete();
+                    $cart->delete();
+                }
+
+                if (! $hasHistory) {
+                    $targetId = $target->id;
+                    $this->recordAudit($adminId, $targetId, 'force_delete_user', 'success', "Permanently hard-deleted user #{$targetId}");
+                    $target->forceDelete();
+
+                    return [
+                        'ok' => true,
+                        'message' => 'Akun pengguna berhasil dihapus secara permanen. Email akun kini dapat digunakan kembali.',
+                    ];
+                }
+
+                // Jika memiliki riwayat transaksi/toko/ulasan/chat/komplain: anonimkan permanen
+                if ($target->store) {
+                    $target->store->update(['is_active' => false]);
+                    if (! $target->store->trashed()) {
+                        $target->store->delete();
+                    }
+                }
+
+                $target->name = 'Pengguna Terhapus';
+                $target->email = 'deleted-' . $target->id . '-' . Str::uuid() . '@deleted.local';
+                $target->phone = null;
+                $target->avatar = null;
+                $target->password = Hash::make(Str::random(64));
+                $target->remember_token = null;
+                $target->is_active = false;
+                $target->permanently_deleted_at = now();
+                $target->save();
+
+                $this->recordAudit(
+                    $adminId,
+                    $target->id,
+                    'force_delete_user',
+                    'success',
+                    "Permanently anonymized user #{$target->id} while preserving historical records"
+                );
+
+                return [
+                    'ok' => true,
+                    'message' => 'Identitas akun berhasil dihapus secara permanen, sementara catatan transaksi yang diperlukan tetap disimpan. Email kini dapat digunakan kembali.',
+                ];
+            });
+        } catch (\Throwable $e) {
+            Log::error('Gagal menghapus akun pengguna secara permanen', [
+                'admin_id' => $adminId,
+                'target_user_id' => $user,
+                'error' => $e->getMessage(),
+            ]);
+
+            return redirect()->back()->with('error', 'Terjadi kesalahan saat menghapus akun secara permanen.');
+        }
+
+        if (! $result['ok']) {
+            return redirect()->back()->with('error', $result['message']);
+        }
+
+        return redirect()->route('admin.users.index', ['status' => 'trashed'])
+            ->with('success', $result['message']);
+    }
+
+    /**
+     * Periksa apakah pengguna memiliki riwayat transaksi atau data historis yang wajib dipertahankan.
+     */
+    private function hasHistoricalRecords(User $target): bool
+    {
+        return $target->orders()->exists()
+            || $target->paymentGroups()->exists()
+            || $target->reviews()->exists()
+            || $target->platformReviews()->exists()
+            || $target->complaints()->exists()
+            || Conversation::where('buyer_id', $target->id)->exists()
+            || Message::where('sender_id', $target->id)->exists()
+            || $target->store()->withTrashed()->exists()
+            || Complaint::where('resolved_by', $target->id)->exists()
+            || Store::withTrashed()->where('verified_by', $target->id)->exists();
     }
 
     /**
