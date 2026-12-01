@@ -21,7 +21,8 @@ class ProductController extends Controller
         $query = Product::available()
             ->with(['store', 'category', 'primaryImage'])
             ->withAvg('reviews', 'rating')
-            ->withCount('reviews');
+            ->withCount('reviews')
+            ->withCompletedSales();
 
         $offerType = $request->input('type', 'all');
         if ($offerType === 'physical') {
@@ -79,25 +80,34 @@ class ProductController extends Controller
                 $query->orderBy('price', 'desc');
                 break;
             case 'top_selling':
-                $query->withCount('orderItems')->orderByDesc('order_items_count');
+                $query->orderByDesc('completed_sales_count')->orderByDesc('products.created_at')->orderByDesc('products.id');
                 break;
             case 'rating':
                 $query->orderByDesc('reviews_avg_rating');
                 break;
             case 'latest':
             default:
-                $query->latest();
+                $query->orderByDesc('products.created_at')->orderByDesc('products.id');
                 break;
         }
 
         $products = $query->paginate(16)->withQueryString();
+
+        $bestsellerIds = Product::available()
+            ->withCompletedSales()
+            ->hasCompletedSales()
+            ->orderByDesc('completed_sales_count')
+            ->orderByDesc('products.created_at')
+            ->take(12)
+            ->pluck('id')
+            ->all();
 
         // Ambil wishlist product id dalam 1 query (mencegah N+1)
         $wishlistProductIds = auth()->check()
             ? auth()->user()->wishlists()->pluck('product_id')->toArray()
             : [];
 
-        return view('products.index', compact('products', 'categories', 'selectedCategory', 'wishlistProductIds', 'offerType'));
+        return view('products.index', compact('products', 'categories', 'selectedCategory', 'wishlistProductIds', 'offerType', 'bestsellerIds'));
     }
 
     public function category(string $slug): View

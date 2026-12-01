@@ -204,7 +204,7 @@
                 <!-- Products & Services Grid -->
                 <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4">
                     @forelse ($products as $p)
-                        <x-listing-card :product="$p" :wishlistProductIds="$wishlistProductIds" />
+                        <x-listing-card :product="$p" :wishlistProductIds="$wishlistProductIds" :bestsellerIds="$bestsellerIds ?? []" />
                     @empty
                         <div class="col-span-full py-16 bg-white rounded-2xl border border-slate-200 text-center space-y-3">
                             <div class="w-16 h-16 rounded-full bg-slate-100 text-slate-400 mx-auto flex items-center justify-center">

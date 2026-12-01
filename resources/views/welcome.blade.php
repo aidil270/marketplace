@@ -199,57 +199,87 @@
             @endif
         </div>
 
-        <!-- 3. Produk Terlaris (Database Driven) -->
-        @if ($topProducts->isNotEmpty())
+        {{-- 4. Produk Terbaru --}}
+        @if ($latestProducts->isNotEmpty())
             <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200">
                 <div class="flex items-center justify-between pb-4 border-b border-slate-100">
                     <div class="flex items-center space-x-2">
-                        <div class="w-1.5 h-6 bg-primary rounded-full"></div>
-                        <h2 class="text-base sm:text-lg font-bold text-slate-900 uppercase tracking-wide font-heading">Produk Terlaris</h2>
+                        <div class="w-1.5 h-6 bg-emerald-600 rounded-full"></div>
+                        <h2 class="text-base sm:text-lg font-bold text-slate-900 uppercase tracking-wide font-heading">Produk Terbaru</h2>
                     </div>
-                    <a href="{{ route('products.index', ['sort' => 'top_selling']) }}" class="text-xs font-semibold text-primary hover:text-primary-hover transition flex items-center gap-1">
+                    <a href="{{ route('products.index', ['type' => 'physical', 'sort' => 'latest']) }}" class="text-xs font-semibold text-primary hover:text-primary-hover transition flex items-center gap-1">
                         Lihat Semua &rarr;
                     </a>
                 </div>
-
-                <!-- Top Products Grid -->
                 <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 sm:gap-4 mt-5">
-                    @foreach ($topProducts as $item)
-                        <a href="{{ route('products.show', $item->slug) }}" class="group bg-white rounded-2xl border border-slate-200 hover:border-secondary hover:-translate-y-0.5 hover:shadow-lg transition-all duration-200 flex flex-col p-3 relative overflow-hidden">
-                            <span class="absolute top-2 left-2 bg-tertiary text-slate-950 text-[10px] font-bold px-2 py-0.5 rounded-full shadow z-10 flex items-center gap-0.5">
-                                <svg class="w-2.5 h-2.5 fill-current" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/></svg>
-                                TOP
-                            </span>
-
-                            <div class="w-full aspect-square bg-slate-50 rounded-xl flex items-center justify-center mb-2.5 overflow-hidden relative border border-slate-100">
-                                @if ($item->primaryImage)
-                                    <img src="{{ $item->primaryImage->image_path }}" alt="{{ $item->name }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
-                                @else
-                                    <div class="w-16 h-16 rounded-xl bg-blue-50 flex items-center justify-center text-primary group-hover:scale-105 transition-transform duration-300">
-                                        <svg class="w-8 h-8 stroke-current" fill="none" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/></svg>
-                                    </div>
-                                @endif
-                            </div>
-
-                            <h3 class="text-xs font-semibold text-slate-800 line-clamp-2 h-8 group-hover:text-primary transition leading-tight">
-                                {{ $item->name }}
-                            </h3>
-
-                            <div class="mt-2">
-                                <div class="text-sm font-extrabold text-primary tabular-price">Rp {{ number_format($item->price, 0, ',', '.') }}</div>
-                            </div>
-
-                            <div class="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
-                                <span class="truncate">{{ $item->store->city ?? 'Indonesia' }}</span>
-                                <span class="font-semibold text-slate-700">{{ $item->order_items_count }} terjual</span>
-                            </div>
-                        </a>
+                    @foreach ($latestProducts as $item)
+                        <x-listing-card :product="$item" :wishlistProductIds="$wishlistProductIds" :bestsellerIds="$bestsellerIds" />
                     @endforeach
                 </div>
             </div>
         @endif
 
-        <!-- 4. Rekomendasi Produk Utama (Database Driven) -->
+        {{-- 5. Jasa Terbaru --}}
+        @if ($latestServices->isNotEmpty())
+            <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200">
+                <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+                    <div class="flex items-center space-x-2">
+                        <div class="w-1.5 h-6 bg-secondary rounded-full"></div>
+                        <h2 class="text-base sm:text-lg font-bold text-slate-900 uppercase tracking-wide font-heading">Jasa Terbaru</h2>
+                    </div>
+                    <a href="{{ route('products.index', ['type' => 'service', 'sort' => 'latest']) }}" class="text-xs font-semibold text-secondary hover:text-primary transition flex items-center gap-1">
+                        Lihat Semua &rarr;
+                    </a>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 sm:gap-4 mt-5">
+                    @foreach ($latestServices as $item)
+                        <x-listing-card :product="$item" :wishlistProductIds="$wishlistProductIds" :bestsellerIds="$bestsellerIds" />
+                    @endforeach
+                </div>
+            </div>
+        @endif
+
+        {{-- 6. Produk Terlaris (Hanya produk fisik dengan penjualan selesai >= 1) --}}
+        @if ($topProducts->isNotEmpty())
+            <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200">
+                <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+                    <div class="flex items-center space-x-2">
+                        <div class="w-1.5 h-6 bg-amber-500 rounded-full"></div>
+                        <h2 class="text-base sm:text-lg font-bold text-slate-900 uppercase tracking-wide font-heading">Produk Terlaris</h2>
+                    </div>
+                    <a href="{{ route('products.index', ['type' => 'physical', 'sort' => 'top_selling']) }}" class="text-xs font-semibold text-primary hover:text-primary-hover transition flex items-center gap-1">
+                        Lihat Semua &rarr;
+                    </a>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 sm:gap-4 mt-5">
+                    @foreach ($topProducts as $item)
+                        <x-listing-card :product="$item" :wishlistProductIds="$wishlistProductIds" :bestsellerIds="$bestsellerIds" />
+                    @endforeach
+                </div>
+            </div>
+        @endif
+
+        {{-- 7. Jasa Terlaris (Hanya jasa dengan pemesanan selesai >= 1) --}}
+        @if ($topServices->isNotEmpty())
+            <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200">
+                <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+                    <div class="flex items-center space-x-2">
+                        <div class="w-1.5 h-6 bg-amber-500 rounded-full"></div>
+                        <h2 class="text-base sm:text-lg font-bold text-slate-900 uppercase tracking-wide font-heading">Jasa Terlaris</h2>
+                    </div>
+                    <a href="{{ route('products.index', ['type' => 'service', 'sort' => 'top_selling']) }}" class="text-xs font-semibold text-secondary hover:text-primary transition flex items-center gap-1">
+                        Lihat Semua &rarr;
+                    </a>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 sm:gap-4 mt-5">
+                    @foreach ($topServices as $item)
+                        <x-listing-card :product="$item" :wishlistProductIds="$wishlistProductIds" :bestsellerIds="$bestsellerIds" />
+                    @endforeach
+                </div>
+            </div>
+        @endif
+
+        <!-- 8. Rekomendasi Produk Utama (Database Driven) -->
         <div id="katalog" class="space-y-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between bg-white p-4 rounded-2xl shadow-sm border border-slate-200 gap-3">
                 <div class="flex items-center space-x-2">
@@ -267,7 +297,7 @@
             <!-- Product & Service Grid -->
             <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 sm:gap-4">
                 @forelse ($recommendedProducts as $p)
-                    <x-listing-card :product="$p" :wishlistProductIds="$wishlistProductIds" />
+                    <x-listing-card :product="$p" :wishlistProductIds="$wishlistProductIds" :bestsellerIds="$bestsellerIds" />
                 @empty
                     <div class="col-span-full py-12 text-center text-slate-500">
                         Belum ada penawaran yang tersedia.

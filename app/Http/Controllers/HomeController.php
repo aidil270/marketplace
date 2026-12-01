@@ -44,21 +44,70 @@ class HomeController extends Controller
             $offerType = 'all';
         }
 
-        // 3. Produk/penawaran terlaris
-        $topProducts = Product::available()
+        // 3. Produk Terbaru (hanya produk fisik aktif, urut waktu publikasi terbaru)
+        $latestProducts = Product::available()
+            ->physical()
             ->with(['store', 'category', 'primaryImage'])
             ->withAvg('reviews', 'rating')
             ->withCount('reviews')
-            ->withCount('orderItems')
-            ->orderByDesc('order_items_count')
+            ->withCompletedSales()
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->take(6)
             ->get();
 
-        // 4. Rekomendasi penawaran (paginated)
+        // 4. Jasa Terbaru (hanya jasa aktif, urut waktu publikasi terbaru)
+        $latestServices = Product::available()
+            ->service()
+            ->with(['store', 'category', 'primaryImage'])
+            ->withAvg('reviews', 'rating')
+            ->withCount('reviews')
+            ->withCompletedSales()
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->take(6)
+            ->get();
+
+        // 5. Produk Terlaris (hanya produk fisik dengan minimal 1 penjualan selesai)
+        $topProducts = Product::available()
+            ->physical()
+            ->with(['store', 'category', 'primaryImage'])
+            ->withAvg('reviews', 'rating')
+            ->withCount('reviews')
+            ->withCompletedSales()
+            ->hasCompletedSales()
+            ->orderByDesc('completed_sales_count')
+            ->orderByDesc('products.created_at')
+            ->orderByDesc('products.id')
+            ->take(6)
+            ->get();
+
+        // 6. Jasa Terlaris (hanya jasa dengan minimal 1 pemesanan selesai)
+        $topServices = Product::available()
+            ->service()
+            ->with(['store', 'category', 'primaryImage'])
+            ->withAvg('reviews', 'rating')
+            ->withCount('reviews')
+            ->withCompletedSales()
+            ->hasCompletedSales()
+            ->orderByDesc('completed_sales_count')
+            ->orderByDesc('products.created_at')
+            ->orderByDesc('products.id')
+            ->take(6)
+            ->get();
+
+        $bestsellerIds = $topProducts->pluck('id')
+            ->merge($topServices->pluck('id'))
+            ->unique()
+            ->values()
+            ->all();
+
+        // 7. Rekomendasi penawaran (paginated)
         $recommendedQuery = Product::available()
             ->with(['store', 'category', 'primaryImage'])
             ->withAvg('reviews', 'rating')
-            ->withCount('reviews');
+            ->withCount('reviews')
+            ->withCompletedSales();
 
         if ($offerType === 'physical') {
             $recommendedQuery->physical();
@@ -66,7 +115,7 @@ class HomeController extends Controller
             $recommendedQuery->service();
         }
 
-        $recommendedProducts = $recommendedQuery->latest()->paginate(18)->withQueryString();
+        $recommendedProducts = $recommendedQuery->orderByDesc('created_at')->orderByDesc('id')->paginate(18)->withQueryString();
 
         // Ambil ID semua produk di wishlist pengguna dalam 1 query untuk menghindari N+1
         $wishlistProductIds = Auth::check()
@@ -79,7 +128,11 @@ class HomeController extends Controller
             'physicalCategories',
             'serviceCategories',
             'offerType',
+            'latestProducts',
+            'latestServices',
             'topProducts',
+            'topServices',
+            'bestsellerIds',
             'recommendedProducts',
             'wishlistProductIds'
         ));

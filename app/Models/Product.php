@@ -168,6 +168,11 @@ class Product extends Model
         return ! $this->isService();
     }
 
+    public function isNewListing(): bool
+    {
+        return $this->created_at !== null && $this->created_at->gte(now()->subDays(7));
+    }
+
     public function requiresServiceLocation(): bool
     {
         return $this->isService() && in_array($this->service_mode, ['onsite_customer', 'at_provider'], true);
@@ -229,6 +234,28 @@ class Product extends Model
     public function scopeService($query)
     {
         return $query->where('listing_type', self::LISTING_SERVICE);
+    }
+
+    public function scopeWithCompletedSales($query)
+    {
+        if (empty($query->getQuery()->columns)) {
+            $query->select('products.*');
+        }
+
+        return $query->selectSub(function ($sub) {
+            $sub->from('order_items')
+                ->join('orders', 'orders.id', '=', 'order_items.order_id')
+                ->whereColumn('order_items.product_id', 'products.id')
+                ->where('orders.status', 'completed')
+                ->selectRaw("CASE WHEN products.listing_type = 'service' THEN COUNT(DISTINCT order_items.order_id) ELSE COALESCE(SUM(order_items.quantity), 0) END");
+        }, 'completed_sales_count');
+    }
+
+    public function scopeHasCompletedSales($query)
+    {
+        return $query->whereHas('orderItems.order', function ($oq) {
+            $oq->where('status', 'completed');
+        });
     }
 
     public function scopeAvailable($query)
