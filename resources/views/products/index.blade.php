@@ -165,8 +165,18 @@
 
             <!-- Product Listing (Main Content) -->
             <div class="lg:col-span-3 space-y-5">
-                <!-- Sorting Bar -->
+                <!-- Sorting & Type Bar -->
                 <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="font-bold text-slate-500 mr-1">Jenis:</span>
+                        @php
+                            $currentType = $offerType ?? request('type', 'all');
+                            $typeUrl = fn($typeVal) => request()->fullUrlWithQuery(['type' => $typeVal]);
+                        @endphp
+                        <a href="{{ $typeUrl('all') }}" class="px-3 py-1.5 rounded-xl font-semibold transition {{ $currentType === 'all' ? 'bg-primary text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200' }}">Semua</a>
+                        <a href="{{ $typeUrl('physical') }}" class="px-3 py-1.5 rounded-xl font-semibold transition {{ $currentType === 'physical' ? 'bg-primary text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200' }}">Produk</a>
+                        <a href="{{ $typeUrl('service') }}" class="px-3 py-1.5 rounded-xl font-semibold transition {{ $currentType === 'service' ? 'bg-secondary text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200' }}">Jasa</a>
+                    </div>
                     <div class="flex items-center gap-1.5 flex-wrap">
                         <span class="font-bold text-slate-500 mr-1">Urutkan:</span>
                         @php
@@ -191,56 +201,10 @@
                     </div>
                 </div>
 
-                <!-- Products Grid -->
+                <!-- Products & Services Grid -->
                 <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4">
                     @forelse ($products as $p)
-                        <a href="{{ route('products.show', $p->slug) }}" class="group bg-white rounded-2xl border border-slate-200 hover:border-secondary hover:-translate-y-0.5 hover:shadow-lg transition-all duration-200 flex flex-col justify-between overflow-hidden">
-                            <!-- Thumbnail -->
-                            <div class="relative w-full aspect-square bg-slate-50 flex items-center justify-center overflow-hidden border-b border-slate-100">
-                                @if ($p->primaryImage)
-                                    <img src="{{ $p->primaryImage->image_path }}" alt="{{ $p->name }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
-                                @else
-                                    <div class="w-16 h-16 rounded-xl bg-blue-50 flex items-center justify-center text-primary group-hover:scale-105 transition-transform duration-300">
-                                        <svg class="w-8 h-8 stroke-current" fill="none" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/></svg>
-                                    </div>
-                                @endif
-                                <span class="absolute top-2 left-2 bg-primary/90 backdrop-blur-sm text-white text-[10px] font-semibold px-2 py-0.5 rounded-md shadow-sm z-10">
-                                    Official
-                                </span>
-                                <div class="absolute top-2 right-2 z-10">
-                                    <x-wishlist-button 
-                                        :productId="$p->id" 
-                                        :inWishlist="in_array($p->id, $wishlistProductIds)" 
-                                        buttonClass="w-8 h-8 rounded-full bg-white/90 hover:bg-white text-slate-400 hover:text-rose-500 shadow-sm border border-slate-200 flex items-center justify-center transition" 
-                                        svgClass="w-4 h-4" />
-                                </div>
-                            </div>
-
-                            <!-- Body -->
-                            <div class="p-3.5 flex flex-col justify-between flex-grow">
-                                <div>
-                                    <h3 class="text-xs text-slate-800 line-clamp-2 font-semibold group-hover:text-primary transition leading-tight">
-                                        {{ $p->name }}
-                                    </h3>
-                                    <div class="mt-2 text-sm font-extrabold text-primary tabular-price">
-                                        Rp {{ number_format($p->price, 0, ',', '.') }}
-                                    </div>
-                                </div>
-
-                                <div class="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                                    <div class="flex items-center gap-1">
-                                        <svg class="w-3.5 h-3.5 text-amber-500 fill-current" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/></svg>
-                                        <span class="font-semibold text-slate-900">{{ $p->average_rating }}</span>
-                                    </div>
-                                    <span>Stok {{ $p->stock }}</span>
-                                </div>
-
-                                <div class="mt-1 text-xs text-slate-400 truncate flex items-center gap-1">
-                                    <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/></svg>
-                                    <span class="truncate">{{ $p->store->city ?? 'Indonesia' }}</span>
-                                </div>
-                            </div>
-                        </a>
+                        <x-listing-card :product="$p" :wishlistProductIds="$wishlistProductIds" />
                     @empty
                         <div class="col-span-full py-16 bg-white rounded-2xl border border-slate-200 text-center space-y-3">
                             <div class="w-16 h-16 rounded-full bg-slate-100 text-slate-400 mx-auto flex items-center justify-center">

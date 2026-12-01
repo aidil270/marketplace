@@ -1,10 +1,10 @@
 <x-app-layout>
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 pb-24 md:pb-8" x-data="{
         basePrice: {{ (float) $product->price }},
-        baseStock: {{ (int) $product->stock }},
+        baseStock: {{ $product->isService() ? 99 : (int) $product->stock }},
         selectedVariant: null,
         currentPrice: {{ (float) $product->price }},
-        currentStock: {{ (int) $product->stock }},
+        currentStock: {{ $product->isService() ? 99 : (int) $product->stock }},
         quantity: 1,
         activeTab: 'deskripsi',
         activeImage: '{{ $product->primaryImage?->image_path ?: ($product->images->first()?->image_path ?: '') }}',
@@ -103,26 +103,57 @@
                             <span class="font-bold text-slate-900">{{ $product->reviews_count }}</span> Penilaian
                         </div>
                         <div class="pl-4 text-slate-600">
-                            <span class="font-bold text-slate-900">{{ $product->stock }}</span> Tersedia
+                            @if ($product->isService())
+                                <span class="px-2 py-0.5 rounded-full bg-sky-100 text-secondary text-xs font-bold">{{ $product->service_availability_label }}</span>
+                            @else
+                                <span class="font-bold text-slate-900">{{ $product->stock }}</span> Tersedia
+                            @endif
                         </div>
                     </div>
                 </div>
 
                 <!-- Price Box -->
-                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5 flex items-baseline gap-3">
+                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-wrap items-baseline gap-3">
                     <span class="text-2xl sm:text-3xl font-extrabold text-primary font-heading tabular-price" x-text="formatRupiah(currentPrice)">
                         Rp {{ number_format($product->price, 0, ',', '.') }}
                     </span>
-                    <span class="text-xs text-slate-400 line-through">
-                        Rp {{ number_format($product->price * 1.25, 0, ',', '.') }}
-                    </span>
-                    <span class="bg-amber-100 text-amber-800 text-xs font-bold px-2.5 py-0.5 rounded-full shadow-sm">
-                        DISKON 20%
-                    </span>
+                    @if ($product->isService() && $product->pricing_unit_short_label)
+                        <span class="text-sm font-bold text-slate-600">/ {{ $product->pricing_unit_short_label }}</span>
+                        <span class="bg-sky-100 text-secondary text-xs font-bold px-2.5 py-0.5 rounded-full">JASA / LAYANAN</span>
+                    @else
+                        <span class="text-xs text-slate-400 line-through">
+                            Rp {{ number_format($product->price * 1.25, 0, ',', '.') }}
+                        </span>
+                        <span class="bg-amber-100 text-amber-800 text-xs font-bold px-2.5 py-0.5 rounded-full shadow-sm">
+                            DISKON 20%
+                        </span>
+                    @endif
                 </div>
 
-                <!-- Product Variants (Alpine.js Dynamic Selector) -->
-                @if ($product->variants->isNotEmpty())
+                @if ($product->isService())
+                    <!-- Ringkasan Informasi Layanan -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-sky-50/60 border border-sky-100 rounded-2xl p-4 text-xs">
+                        <div>
+                            <span class="text-slate-500 block">Jenis Pelayanan</span>
+                            <span class="font-bold text-slate-900">{{ $product->service_mode_label ?? 'Online / Digital' }}</span>
+                        </div>
+                        @if ($product->service_estimate_label)
+                            <div>
+                                <span class="text-slate-500 block">Estimasi Pengerjaan</span>
+                                <span class="font-bold text-slate-900">{{ $product->service_estimate_label }}</span>
+                            </div>
+                        @endif
+                        @if ($product->service_area)
+                            <div class="sm:col-span-2">
+                                <span class="text-slate-500 block">Wilayah Pelayanan</span>
+                                <span class="font-bold text-slate-900">{{ $product->service_area }}</span>
+                            </div>
+                        @endif
+                    </div>
+                @endif
+
+                <!-- Product Variants (Hanya untuk Produk Fisik) -->
+                @if (! $product->isService() && $product->variants->isNotEmpty())
                     <div class="space-y-3">
                         <label class="text-xs font-bold text-slate-800 uppercase tracking-wide block">
                             Pilihan Variasi / Model:
@@ -151,7 +182,8 @@
                     </div>
                 @endif
 
-                <!-- Quantity & Stock Selection -->
+                <!-- Quantity & Stock Selection (Fisik) atau Jumlah Layanan -->
+                @if (! $product->isService())
                 <div class="space-y-2">
                     <label class="text-xs font-bold text-slate-800 uppercase tracking-wide block">
                         Jumlah Pembelian:
@@ -185,6 +217,7 @@
                         </span>
                     </div>
                 </div>
+                @endif
 
                 <!-- Desktop Action Buttons: Keranjang, Beli Sekarang, Wishlist -->
                 <div class="pt-2 hidden md:flex flex-wrap lg:flex-nowrap items-center gap-2.5 lg:gap-3">
@@ -199,7 +232,7 @@
                             <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
                             </svg>
-                            <span>Chat</span>
+                            <span>{{ $product->isService() ? 'Chat Penyedia Jasa' : 'Chat' }}</span>
                         </button>
                     </form>
 
@@ -214,11 +247,11 @@
                             class="w-full min-h-[44px] py-2.5 px-5 rounded-xl border border-primary text-primary hover:bg-primary/5 font-bold text-xs uppercase tracking-wider transition flex items-center justify-center gap-2 shadow-sm"
                         >
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
-                            Masukkan Keranjang
+                            {{ $product->isService() ? 'Tambah ke Keranjang' : 'Masukkan Keranjang' }}
                         </button>
                     </form>
 
-                    <!-- Form Beli Sekarang (Langsung ke Checkout) -->
+                    <!-- Form Beli Sekarang / Pesan Jasa -->
                     <form action="{{ route('cart.store') }}" method="POST" class="flex-1">
                         @csrf
                         <input type="hidden" name="product_id" value="{{ $product->id }}">
@@ -229,7 +262,7 @@
                             type="submit"
                             class="w-full min-h-[44px] py-2.5 px-5 rounded-xl bg-primary hover:bg-[#172554] text-white font-bold text-xs uppercase tracking-wider transition shadow-sm hover:-translate-y-0.5 active:translate-y-0 flex items-center justify-center"
                         >
-                            Beli Sekarang
+                            {{ $product->isService() ? 'Pesan Jasa' : 'Beli Sekarang' }}
                         </button>
                     </form>
 
@@ -328,7 +361,7 @@
                 {{ $product->description }}
             </div>
 
-            <!-- Tab 2: Spesifikasi (DESIGN.md: Alternating row styling using #FFFFFF and #F8FAFC) -->
+            <!-- Tab 2: Spesifikasi / Detail Layanan -->
             <div x-show="activeTab === 'spesifikasi'" x-transition class="p-6 sm:p-8">
                 <div class="rounded-xl border border-slate-200 overflow-hidden divide-y divide-slate-200 text-xs sm:text-sm">
                     <div class="flex items-center px-4 py-3 bg-white">
@@ -337,18 +370,53 @@
                             {{ $product->category->name }}
                         </a>
                     </div>
-                    <div class="flex items-center px-4 py-3 bg-slate-50">
-                        <span class="w-48 text-slate-600 font-normal">Stok Utama</span>
-                        <span class="text-slate-900 font-semibold">{{ $product->stock }} buah</span>
-                    </div>
-                    <div class="flex items-center px-4 py-3 bg-white">
-                        <span class="w-48 text-slate-600 font-normal">Berat Pengiriman</span>
-                        <span class="text-slate-900 font-semibold">{{ $product->weight }} gram</span>
-                    </div>
-                    <div class="flex items-center px-4 py-3 bg-slate-50">
-                        <span class="w-48 text-slate-600 font-normal">Dikirim Dari</span>
-                        <span class="text-slate-900 font-semibold">{{ $product->store->city ?? 'Indonesia' }}</span>
-                    </div>
+                    @if ($product->isService())
+                        <div class="flex items-center px-4 py-3 bg-slate-50">
+                            <span class="w-48 text-slate-600 font-normal">Jenis Pelayanan</span>
+                            <span class="text-slate-900 font-semibold">{{ $product->service_mode_label ?? 'Online / Digital' }}</span>
+                        </div>
+                        <div class="flex items-center px-4 py-3 bg-white">
+                            <span class="w-48 text-slate-600 font-normal">Satuan Harga</span>
+                            <span class="text-slate-900 font-semibold">{{ $product->pricing_unit_label ?? 'Per pekerjaan' }}</span>
+                        </div>
+                        @if ($product->service_estimate_label)
+                            <div class="flex items-center px-4 py-3 bg-slate-50">
+                                <span class="w-48 text-slate-600 font-normal">Estimasi Pengerjaan</span>
+                                <span class="text-slate-900 font-semibold">{{ $product->service_estimate_label }}</span>
+                            </div>
+                        @endif
+                        @if ($product->service_area)
+                            <div class="flex items-center px-4 py-3 bg-white">
+                                <span class="w-48 text-slate-600 font-normal">Wilayah Pelayanan</span>
+                                <span class="text-slate-900 font-semibold">{{ $product->service_area }}</span>
+                            </div>
+                        @endif
+                        @if ($product->service_scope)
+                            <div class="flex items-start px-4 py-3 bg-slate-50">
+                                <span class="w-48 text-slate-600 font-normal shrink-0">Cakupan Layanan</span>
+                                <span class="text-slate-900 whitespace-pre-line">{{ $product->service_scope }}</span>
+                            </div>
+                        @endif
+                        @if ($product->service_terms)
+                            <div class="flex items-start px-4 py-3 bg-white">
+                                <span class="w-48 text-slate-600 font-normal shrink-0">Ketentuan Layanan</span>
+                                <span class="text-slate-900 whitespace-pre-line">{{ $product->service_terms }}</span>
+                            </div>
+                        @endif
+                    @else
+                        <div class="flex items-center px-4 py-3 bg-slate-50">
+                            <span class="w-48 text-slate-600 font-normal">Stok Utama</span>
+                            <span class="text-slate-900 font-semibold">{{ $product->stock }} buah</span>
+                        </div>
+                        <div class="flex items-center px-4 py-3 bg-white">
+                            <span class="w-48 text-slate-600 font-normal">Berat Pengiriman</span>
+                            <span class="text-slate-900 font-semibold">{{ $product->weight }} gram</span>
+                        </div>
+                        <div class="flex items-center px-4 py-3 bg-slate-50">
+                            <span class="w-48 text-slate-600 font-normal">Dikirim Dari</span>
+                            <span class="text-slate-900 font-semibold">{{ $product->store->city ?? 'Indonesia' }}</span>
+                        </div>
+                    @endif
                 </div>
             </div>
 
@@ -542,7 +610,7 @@
                     type="submit"
                     class="w-full min-h-[44px] py-2.5 px-3 rounded-xl bg-primary hover:bg-[#172554] text-white font-bold text-xs uppercase tracking-wider transition shadow-md flex items-center justify-center"
                 >
-                    Beli Sekarang
+                    {{ $product->isService() ? 'Pesan Jasa' : 'Beli Sekarang' }}
                 </button>
             </form>
         </div>

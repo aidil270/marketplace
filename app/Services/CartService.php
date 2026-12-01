@@ -54,16 +54,23 @@ class CartService
             throw new Exception('Produk atau toko saat ini tidak aktif atau belum diverifikasi.');
         }
 
-        $variant = null;
-        if ($variantId) {
-            $variant = ProductVariant::where('product_id', $product->id)->findOrFail($variantId);
-            $availableStock = $variant->stock;
+        if ($product->isService()) {
+            if (($product->service_availability ?? 'available') !== 'available') {
+                throw new Exception('Maaf, layanan jasa ini sedang tidak tersedia untuk dipesan.');
+            }
+            $variantId = null;
+            $availableStock = 9999;
         } else {
-            $availableStock = $product->stock;
-        }
+            if ($variantId) {
+                $variant = ProductVariant::where('product_id', $product->id)->findOrFail($variantId);
+                $availableStock = $variant->stock;
+            } else {
+                $availableStock = $product->stock;
+            }
 
-        if ($availableStock <= 0) {
-            throw new Exception('Maaf, stok produk ini sedang habis.');
+            if ($availableStock <= 0) {
+                throw new Exception('Maaf, stok produk ini sedang habis.');
+            }
         }
 
         $cart = $this->getOrCreateCart($user);
@@ -103,6 +110,15 @@ class CartService
 
         $product = $item->product;
         $variant = $item->variant;
+
+        if ($product && $product->isService()) {
+            if (($product->service_availability ?? 'available') !== 'available') {
+                throw new Exception('Maaf, layanan jasa ini sedang tidak tersedia.');
+            }
+            $item->update(['quantity' => $quantity]);
+            return $item;
+        }
+
         $availableStock = $variant ? $variant->stock : $product->stock;
 
         if ($quantity > $availableStock) {

@@ -127,38 +127,76 @@
             </div>
         </div>
 
-        <!-- 2. Kategori Pilihan (Database Driven) -->
-        <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200">
-            <div class="flex items-center justify-between mb-5">
-                <div class="flex items-center space-x-2">
-                    <div class="w-1.5 h-6 bg-primary rounded-full"></div>
-                    <h2 class="text-base sm:text-lg font-bold text-slate-900 uppercase tracking-wide font-heading">Kategori Pilihan</h2>
+        <!-- 2A. Kategori Produk (Database Driven) -->
+        <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200 space-y-6">
+            <div>
+                <div class="flex items-center justify-between mb-4">
+                    <div class="flex items-center space-x-2">
+                        <div class="w-1.5 h-6 bg-primary rounded-full"></div>
+                        <h2 class="text-base sm:text-lg font-bold text-slate-900 uppercase tracking-wide font-heading">Kategori Pilihan &bull; Kategori Produk</h2>
+                    </div>
+                    <a href="{{ route('products.index', ['type' => 'physical']) }}" class="text-xs font-semibold text-secondary hover:text-primary transition flex items-center gap-1">
+                        Lihat Produk
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                    </a>
                 </div>
-                <a href="{{ route('products.index') }}" class="text-xs font-semibold text-secondary hover:text-primary transition flex items-center gap-1">
-                    Lihat Semua
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-                </a>
+
+                <div class="grid grid-cols-4 sm:grid-cols-8 gap-3 sm:gap-4 text-center">
+                    @foreach ($physicalCategories as $cat)
+                        <a href="{{ route('products.category', $cat->slug) }}" class="group flex flex-col items-center p-2.5 sm:p-3 rounded-xl hover:bg-slate-50 hover:shadow-sm transition-all duration-200">
+                            <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-slate-50 text-slate-700 flex items-center justify-center mb-2 group-hover:scale-105 group-hover:bg-primary group-hover:text-white transition-all duration-200 shadow-sm border border-slate-100">
+                                @if ($cat->icon && str_starts_with($cat->icon, 'M'))
+                                    <svg class="w-6 h-6 sm:w-7 sm:h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="{{ $cat->icon }}"/>
+                                    </svg>
+                                @else
+                                    <svg class="w-6 h-6 sm:w-7 sm:h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/>
+                                    </svg>
+                                @endif
+                            </div>
+                            <span class="text-xs font-semibold text-slate-800 group-hover:text-primary transition line-clamp-1">{{ $cat->name }}</span>
+                            <span class="text-xs text-slate-500 mt-0.5">{{ $cat->products_count }} item</span>
+                        </a>
+                    @endforeach
+                </div>
             </div>
 
-            <div class="grid grid-cols-4 sm:grid-cols-8 gap-3 sm:gap-4 text-center">
-                @foreach ($categories as $cat)
-                    <a href="{{ route('products.category', $cat->slug) }}" class="group flex flex-col items-center p-2.5 sm:p-3 rounded-xl hover:bg-slate-50 hover:shadow-sm transition-all duration-200">
-                        <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-slate-50 text-slate-700 flex items-center justify-center mb-2 group-hover:scale-105 group-hover:bg-primary group-hover:text-white transition-all duration-200 shadow-sm border border-slate-100">
-                            @if ($cat->icon && str_starts_with($cat->icon, 'M'))
-                                <svg class="w-6 h-6 sm:w-7 sm:h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="{{ $cat->icon }}"/>
-                                </svg>
-                            @else
-                                <svg class="w-6 h-6 sm:w-7 sm:h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/>
-                                </svg>
-                            @endif
+            <!-- 2B. Kategori Jasa (Database Driven) -->
+            @if ($serviceCategories->isNotEmpty())
+                <div class="pt-5 border-t border-slate-100">
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="flex items-center space-x-2">
+                            <div class="w-1.5 h-6 bg-secondary rounded-full"></div>
+                            <h2 class="text-base sm:text-lg font-bold text-slate-900 uppercase tracking-wide font-heading">Kategori Jasa</h2>
                         </div>
-                        <span class="text-xs font-semibold text-slate-800 group-hover:text-primary transition line-clamp-1">{{ $cat->name }}</span>
-                        <span class="text-xs text-slate-500 mt-0.5">{{ $cat->products_count }} item</span>
-                    </a>
-                @endforeach
-            </div>
+                        <a href="{{ route('products.index', ['type' => 'service']) }}" class="text-xs font-semibold text-secondary hover:text-primary transition flex items-center gap-1">
+                            Lihat Jasa
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                        </a>
+                    </div>
+
+                    <div class="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-8 gap-2.5 sm:gap-3 text-center">
+                        @foreach ($serviceCategories as $cat)
+                            <a href="{{ route('products.category', $cat->slug) }}" class="group flex flex-col items-center p-2.5 rounded-xl hover:bg-sky-50/60 hover:shadow-sm transition-all duration-200">
+                                <div class="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-sky-50 text-secondary flex items-center justify-center mb-2 group-hover:scale-105 group-hover:bg-secondary group-hover:text-white transition-all duration-200 shadow-sm border border-sky-100">
+                                    @if ($cat->icon && str_starts_with($cat->icon, 'M'))
+                                        <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="{{ $cat->icon }}"/>
+                                        </svg>
+                                    @else
+                                        <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
+                                        </svg>
+                                    @endif
+                                </div>
+                                <span class="text-xs font-semibold text-slate-800 group-hover:text-secondary transition line-clamp-1">{{ $cat->name }}</span>
+                                <span class="text-[11px] text-slate-500 mt-0.5">{{ $cat->products_count }} jasa</span>
+                            </a>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
         </div>
 
         <!-- 3. Produk Terlaris (Database Driven) -->
@@ -219,68 +257,20 @@
                     <h2 class="text-base sm:text-lg font-bold text-slate-900 uppercase tracking-wide font-heading">Rekomendasi Untukmu</h2>
                 </div>
                 <div class="flex flex-wrap items-center gap-1.5 text-xs">
-                    <span class="text-slate-500 font-medium mr-1">Urutkan:</span>
-                    <a href="{{ route('products.index', ['sort' => 'latest']) }}" class="px-3.5 py-1.5 bg-primary text-white font-semibold rounded-xl shadow-sm">Terkait / Terbaru</a>
-                    <a href="{{ route('products.index', ['sort' => 'top_selling']) }}" class="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium rounded-xl transition">Terlaris</a>
-                    <a href="{{ route('products.index', ['sort' => 'price_low']) }}" class="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium rounded-xl transition">Harga Terendah</a>
-                    <a href="{{ route('products.index', ['sort' => 'price_high']) }}" class="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium rounded-xl transition">Harga Tertinggi</a>
+                    <span class="text-slate-500 font-medium mr-1">Penawaran:</span>
+                    <a href="{{ route('home', ['type' => 'all']) }}#katalog" class="px-3.5 py-1.5 rounded-xl font-semibold transition {{ $offerType === 'all' ? 'bg-primary text-white shadow-sm' : 'bg-slate-100 hover:bg-slate-200 text-slate-700' }}">Semua</a>
+                    <a href="{{ route('home', ['type' => 'physical']) }}#katalog" class="px-3.5 py-1.5 rounded-xl font-semibold transition {{ $offerType === 'physical' ? 'bg-primary text-white shadow-sm' : 'bg-slate-100 hover:bg-slate-200 text-slate-700' }}">Produk</a>
+                    <a href="{{ route('home', ['type' => 'service']) }}#katalog" class="px-3.5 py-1.5 rounded-xl font-semibold transition {{ $offerType === 'service' ? 'bg-secondary text-white shadow-sm' : 'bg-slate-100 hover:bg-slate-200 text-slate-700' }}">Jasa</a>
                 </div>
             </div>
 
-            <!-- Product Grid -->
+            <!-- Product & Service Grid -->
             <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 sm:gap-4">
                 @forelse ($recommendedProducts as $p)
-                    <a href="{{ route('products.show', $p->slug) }}" class="group bg-white rounded-2xl border border-slate-200 hover:border-secondary hover:-translate-y-0.5 hover:shadow-lg transition-all duration-200 flex flex-col overflow-hidden">
-                        <!-- Product Thumbnail -->
-                        <div class="relative w-full aspect-square bg-slate-50 flex items-center justify-center overflow-hidden border-b border-slate-100">
-                            @if ($p->primaryImage)
-                                <img src="{{ $p->primaryImage->image_path }}" alt="{{ $p->name }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
-                            @else
-                                <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-blue-50 flex items-center justify-center text-primary group-hover:scale-105 transition-transform duration-300">
-                                    <svg class="w-10 h-10 stroke-current" fill="none" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/></svg>
-                                </div>
-                            @endif
-                            <!-- Store Badge & Wishlist Button -->
-                            <span class="absolute top-2 left-2 bg-primary/90 backdrop-blur-sm text-white text-[10px] font-semibold px-2 py-0.5 rounded-md shadow-sm z-10">
-                                Official
-                            </span>
-                            <div class="absolute top-2 right-2 z-10">
-                                <x-wishlist-button 
-                                    :productId="$p->id" 
-                                    :inWishlist="in_array($p->id, $wishlistProductIds)" 
-                                    buttonClass="w-8 h-8 rounded-full bg-white/90 hover:bg-white text-slate-400 hover:text-rose-500 shadow-sm border border-slate-200 flex items-center justify-center transition" 
-                                    svgClass="w-4 h-4" />
-                            </div>
-                        </div>
-
-                        <!-- Product Info -->
-                        <div class="p-3.5 flex flex-col justify-between flex-grow">
-                            <div>
-                                <h3 class="text-xs text-slate-800 line-clamp-2 font-semibold group-hover:text-primary transition leading-tight">
-                                    {{ $p->name }}
-                                </h3>
-                                <div class="mt-2 text-sm font-extrabold text-primary tabular-price">
-                                    Rp {{ number_format($p->price, 0, ',', '.') }}
-                                </div>
-                            </div>
-
-                            <div class="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                                <div class="flex items-center gap-1">
-                                    <svg class="w-3.5 h-3.5 text-amber-500 fill-current" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/></svg>
-                                    <span class="font-semibold text-slate-900">{{ $p->average_rating }}</span>
-                                </div>
-                                <span>Stok {{ $p->stock }}</span>
-                            </div>
-
-                            <div class="mt-1 text-xs text-slate-400 truncate flex items-center gap-1">
-                                <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/></svg>
-                                <span class="truncate">{{ $p->store->city ?? 'Indonesia' }}</span>
-                            </div>
-                        </div>
-                    </a>
+                    <x-listing-card :product="$p" :wishlistProductIds="$wishlistProductIds" />
                 @empty
                     <div class="col-span-full py-12 text-center text-slate-500">
-                        Belum ada produk yang tersedia.
+                        Belum ada penawaran yang tersedia.
                     </div>
                 @endforelse
             </div>

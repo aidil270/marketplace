@@ -16,10 +16,16 @@ class Category extends Model
     protected $fillable = [
         'name',
         'slug',
+        'listing_type',
         'icon',
         'image',
         'parent_id',
         'is_active',
+    ];
+
+    protected $attributes = [
+        'listing_type' => 'physical',
+        'is_active' => true,
     ];
 
     protected function casts(): array
@@ -42,5 +48,20 @@ class Category extends Model
     public function products(): HasMany
     {
         return $this->hasMany(Product::class);
+    }
+
+    public function scopePhysical($query)
+    {
+        return $query->where('listing_type', 'physical');
+    }
+
+    public function scopeService($query)
+    {
+        return $query->where('listing_type', 'service');
+    }
+
+    public function isService(): bool
+    {
+        return $this->listing_type === 'service';
     }
 }

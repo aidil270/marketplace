@@ -7,6 +7,7 @@ use App\Models\Conversation;
 use App\Notifications\OrderShippedNotification;
 use App\Notifications\SellerDeliveryArrivedNotification;
 use App\Notifications\SellerDeliveryStartedNotification;
+use App\Notifications\ServiceOrderStatusNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -89,6 +90,11 @@ class SellerOrderController extends Controller
         $order = $store->orders()
             ->where('invoice_number', $orderNumber)
             ->firstOrFail();
+
+        if ($order->isServiceOrder()) {
+            return redirect()->back()
+                ->with('error', 'Pesanan jasa tidak menggunakan pengiriman kurir atau nomor resi.');
+        }
 
         if ($order->isSellerDelivery()) {
             return redirect()->back()
@@ -278,5 +284,109 @@ class SellerOrderController extends Controller
         );
 
         return redirect()->route('seller.chat.index', ['conversation_id' => $conversation->id]);
+    }
+
+    /**
+     * Penyedia jasa memulai pengerjaan pesanan jasa (processing -> shipped / sedang dikerjakan).
+     */
+    public function startService(string $orderNumber): RedirectResponse
+    {
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
+        $store = $user->store;
+
+        $result = DB::transaction(function () use ($store, $orderNumber) {
+            $order = $store->orders()
+                ->where('invoice_number', $orderNumber)
+                ->with(['payment', 'user', 'store'])
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (! $order->isServiceOrder()) {
+                return ['ok' => false, 'message' => 'Pesanan ini bukan pesanan jasa.'];
+            }
+
+            if ($order->status !== 'processing') {
+                return ['ok' => false, 'message' => 'Hanya pesanan jasa yang sudah dibayar dan berstatus "Jasa Sedang Diproses" yang dapat dimulai.'];
+            }
+
+            if ($order->payment && $order->payment->status !== 'paid') {
+                return ['ok' => false, 'message' => 'Pembayaran pesanan jasa belum lunas.'];
+            }
+
+            $alreadyStarted = $order->service_started_at !== null;
+            $now = now();
+
+            $order->update([
+                'status' => 'shipped',
+                'service_started_at' => $order->service_started_at ?? $now,
+            ]);
+
+            return ['ok' => true, 'order' => $order, 'notify' => ! $alreadyStarted];
+        });
+
+        if (! $result['ok']) {
+            return redirect()->back()->with('error', $result['message']);
+        }
+
+        if ($result['notify']) {
+            try {
+                $result['order']->user?->notify(new ServiceOrderStatusNotification($result['order'], 'started'));
+            } catch (\Throwable $e) {
+                Log::error('Gagal mengirim notifikasi mulai pengerjaan jasa: ' . $e->getMessage());
+            }
+        }
+
+        return redirect()->route('seller.orders.show', $orderNumber)
+            ->with('success', 'Status diperbarui: Jasa Sedang Dikerjakan.');
+    }
+
+    /**
+     * Penyedia jasa menandai pekerjaan jasa selesai dan menunggu konfirmasi pelanggan.
+     */
+    public function completeService(string $orderNumber): RedirectResponse
+    {
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
+        $store = $user->store;
+
+        $result = DB::transaction(function () use ($store, $orderNumber) {
+            $order = $store->orders()
+                ->where('invoice_number', $orderNumber)
+                ->with(['user', 'store'])
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (! $order->isServiceOrder()) {
+                return ['ok' => false, 'message' => 'Pesanan ini bukan pesanan jasa.'];
+            }
+
+            if ($order->status !== 'shipped' || $order->service_started_at === null) {
+                return ['ok' => false, 'message' => 'Pekerjaan jasa harus berstatus "Jasa Sedang Dikerjakan" terlebih dahulu.'];
+            }
+
+            if ($order->service_completed_at !== null) {
+                return ['ok' => false, 'message' => 'Pekerjaan sudah ditandai selesai dan menunggu konfirmasi pelanggan.'];
+            }
+
+            $order->update([
+                'service_completed_at' => now(),
+            ]);
+
+            return ['ok' => true, 'order' => $order];
+        });
+
+        if (! $result['ok']) {
+            return redirect()->back()->with('error', $result['message']);
+        }
+
+        try {
+            $result['order']->user?->notify(new ServiceOrderStatusNotification($result['order'], 'completed'));
+        } catch (\Throwable $e) {
+            Log::error('Gagal mengirim notifikasi pekerjaan jasa selesai: ' . $e->getMessage());
+        }
+
+        return redirect()->route('seller.orders.show', $orderNumber)
+            ->with('success', 'Pekerjaan jasa ditandai selesai. Menunggu konfirmasi dari pelanggan.');
     }
 }

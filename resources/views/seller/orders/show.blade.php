@@ -76,8 +76,70 @@
             </div>
         </div>
 
-        <!-- 2. Aksi Pengiriman / Pengantaran Penjual -->
-        @if ($order->isSellerDelivery())
+        <!-- 2. Aksi Pengelolaan Pesanan Jasa / Pengantaran / Pengiriman -->
+        @if ($order->isServiceOrder())
+            <div class="bg-gradient-to-r from-sky-50/80 via-indigo-50/40 to-white border border-sky-200 rounded-2xl p-6 shadow-sm space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-sky-100 text-secondary flex items-center justify-center shrink-0">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
+                            </svg>
+                        </div>
+                        <div>
+                            <h3 class="font-bold text-slate-900 text-sm font-heading">Pesanan Jasa / Layanan</h3>
+                            <p class="text-xs text-slate-600 mt-0.5">
+                                Pelanggan: <strong>{{ $order->user->name ?? 'Pelanggan' }}</strong> &bull;
+                                Pelayanan: <strong>{{ $order->service_mode_label ?? 'Online / Digital' }}</strong> &bull;
+                                Estimasi: <strong>{{ $order->shipping_estimate ?? '-' }}</strong> &bull;
+                                Pembayaran: <strong class="uppercase">{{ $order->payment->status ?? 'pending' }}</strong>
+                            </p>
+                        </div>
+                    </div>
+                    <form method="POST" action="{{ route('seller.orders.contact-buyer', $order->invoice_number) }}">
+                        @csrf
+                        <button type="submit" class="min-h-[40px] px-4 py-2 rounded-xl bg-white hover:bg-sky-50 border border-sky-200 text-secondary text-xs font-bold transition inline-flex items-center gap-1.5">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
+                            <span>Hubungi Pelanggan</span>
+                        </button>
+                    </form>
+                </div>
+
+                @if ($order->service_location)
+                    <div class="p-3 rounded-xl bg-white border border-slate-200 text-xs text-slate-700">
+                        <span class="font-bold text-slate-900">Lokasi Pelayanan:</span> {{ $order->service_location }}
+                    </div>
+                @endif
+
+                @if ($order->notes)
+                    <div class="p-3 rounded-xl bg-white border border-slate-200 text-xs text-slate-700">
+                        <span class="font-bold text-slate-900">Catatan Kebutuhan Pelanggan:</span> {{ $order->notes }}
+                    </div>
+                @endif
+
+                <div class="flex flex-wrap items-center gap-3 pt-1">
+                    @if ($order->status === 'processing')
+                        <form method="POST" action="{{ route('seller.orders.start-service', $order->invoice_number) }}" x-data="{ submitting: false }" @submit="submitting = true">
+                            @csrf
+                            <button type="submit" :disabled="submitting" class="min-h-[44px] px-5 py-2.5 bg-primary hover:bg-primary/90 disabled:opacity-60 text-white text-xs font-bold rounded-xl shadow-sm transition inline-flex items-center gap-2">
+                                <span x-text="submitting ? 'Memproses...' : 'Mulai Pengerjaan'"></span>
+                            </button>
+                        </form>
+                    @elseif ($order->status === 'shipped' && $order->service_completed_at === null)
+                        <form method="POST" action="{{ route('seller.orders.complete-service', $order->invoice_number) }}" x-data="{ submitting: false }" @submit="submitting = true">
+                            @csrf
+                            <button type="submit" :disabled="submitting" class="min-h-[44px] px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold rounded-xl shadow-sm transition inline-flex items-center gap-2">
+                                <span x-text="submitting ? 'Menyimpan...' : 'Tandai Pekerjaan Selesai'"></span>
+                            </button>
+                        </form>
+                    @elseif ($order->status === 'shipped' && $order->service_completed_at !== null)
+                        <div class="px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 font-semibold">
+                            Pekerjaan telah ditandai selesai pada {{ $order->service_completed_at->translatedFormat('d M Y, H:i') }}. Menunggu konfirmasi dari pelanggan.
+                        </div>
+                    @endif
+                </div>
+            </div>
+        @elseif ($order->isSellerDelivery())
             <div class="bg-gradient-to-r from-emerald-50/70 via-sky-50/50 to-white border border-emerald-200 rounded-2xl p-6 shadow-sm space-y-4">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div class="flex items-center gap-3">

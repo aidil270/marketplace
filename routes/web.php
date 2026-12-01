@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AddressController;
+use App\Http\Controllers\Admin\AdminCategoryController;
 use App\Http\Controllers\Admin\AdminCommissionController;
 use App\Http\Controllers\Admin\AdminComplaintController;
 use App\Http\Controllers\Admin\AdminDashboardController;
@@ -159,6 +160,8 @@ Route::middleware(['auth', 'seller'])->prefix('penjual')->name('seller.')->group
     Route::post('/pesanan/{order_number}/kirim', [SellerOrderController::class, 'ship'])->where('order_number', '[A-Za-z0-9\/_-]+')->name('orders.ship');
     Route::post('/pesanan/{order_number}/mulai-antar', [SellerOrderController::class, 'startDelivery'])->where('order_number', '[A-Za-z0-9\/_-]+')->name('orders.start-delivery');
     Route::post('/pesanan/{order_number}/sudah-diantar', [SellerOrderController::class, 'markDelivered'])->where('order_number', '[A-Za-z0-9\/_-]+')->name('orders.mark-delivered');
+    Route::post('/pesanan/{order_number}/mulai-jasa', [SellerOrderController::class, 'startService'])->where('order_number', '[A-Za-z0-9\/_-]+')->name('orders.start-service');
+    Route::post('/pesanan/{order_number}/selesai-jasa', [SellerOrderController::class, 'completeService'])->where('order_number', '[A-Za-z0-9\/_-]+')->name('orders.complete-service');
     Route::post('/pesanan/{order_number}/hubungi-pembeli', [SellerOrderController::class, 'contactBuyer'])->where('order_number', '[A-Za-z0-9\/_-]+')->name('orders.contact-buyer');
     Route::get('/pesanan/{order_number}', [SellerOrderController::class, 'show'])->where('order_number', '[A-Za-z0-9\/_-]+')->name('orders.show');
 
@@ -218,6 +221,13 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     // 6. Ulasan Pengalaman Berbelanja Marketplace (Read-Only)
     Route::get('/ulasan-pengalaman', [AdminPlatformReviewController::class, 'index'])->name('platform-reviews.index');
     Route::get('/ulasan-pengalaman/{platformReview}', [AdminPlatformReviewController::class, 'show'])->name('platform-reviews.show');
+
+    // 7. Kelola Kategori Produk & Jasa
+    Route::get('/kategori', [AdminCategoryController::class, 'index'])->name('categories.index');
+    Route::post('/kategori', [AdminCategoryController::class, 'store'])->name('categories.store');
+    Route::put('/kategori/{category}', [AdminCategoryController::class, 'update'])->name('categories.update');
+    Route::patch('/kategori/{category}/toggle-status', [AdminCategoryController::class, 'toggleStatus'])->name('categories.toggle-status');
+    Route::delete('/kategori/{category}', [AdminCategoryController::class, 'destroy'])->name('categories.destroy');
 });
 
 require __DIR__.'/auth.php';

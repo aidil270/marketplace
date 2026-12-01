@@ -93,6 +93,26 @@
             </div>
         </div>
 
+        <!-- Ringkasan Produk Fisik vs Jasa -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                <span class="text-[11px] text-slate-400 block font-medium">Produk Fisik Aktif</span>
+                <span class="text-lg font-extrabold text-slate-900 font-heading tabular-price">{{ number_format($totalPhysicalProducts) }}</span>
+            </div>
+            <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                <span class="text-[11px] text-secondary block font-medium">Jasa Aktif</span>
+                <span class="text-lg font-extrabold text-secondary font-heading tabular-price">{{ number_format($totalActiveServices) }}</span>
+            </div>
+            <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                <span class="text-[11px] text-slate-400 block font-medium">Pesanan Produk / Jasa</span>
+                <span class="text-lg font-extrabold text-slate-900 font-heading tabular-price">{{ number_format($totalPhysicalOrders) }} / {{ number_format($totalServiceOrders) }}</span>
+            </div>
+            <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                <span class="text-[11px] text-emerald-600 block font-medium">Komisi Marketplace Jasa</span>
+                <span class="text-lg font-extrabold text-emerald-700 font-heading tabular-price">Rp{{ number_format($serviceCommissionTotal, 0, ',', '.') }}</span>
+            </div>
+        </div>
+
         <!-- 2. Grafik Tren Transaksi 7 Hari Terakhir -->
         <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
             <div class="flex items-center justify-between mb-6">

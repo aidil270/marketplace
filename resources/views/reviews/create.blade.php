@@ -4,7 +4,7 @@
             <a href="{{ route('orders.show', $order->id) }}" class="text-gray-400 hover:text-gray-600">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
             </a>
-            Tulis Ulasan Produk
+            {{ $order->isServiceOrder() ? 'Berikan Ulasan Jasa' : 'Tulis Ulasan Produk' }}
         </h2>
     </x-slot>
 

@@ -62,7 +62,7 @@
                     </form>
                 @endif
 
-                @if ($order->status === 'shipped')
+                @if ($order->status === 'shipped' && (! $order->isServiceOrder() || $order->service_completed_at !== null))
                     <form action="{{ route('orders.complete', $order->id) }}" method="POST" @submit="completing = true">
                         @csrf
                         <button type="submit" :disabled="completing" class="min-h-[44px] px-5 py-2.5 bg-secondary hover:bg-secondary-hover text-white text-xs font-bold rounded-xl shadow-sm hover:shadow transition flex items-center justify-center gap-2 disabled:opacity-50">
@@ -73,7 +73,7 @@
                                 </span>
                             </template>
                             <template x-if="!completing">
-                                <span>Pesanan Diterima</span>
+                                <span>{{ $order->isServiceOrder() ? 'Konfirmasi Jasa Selesai' : 'Pesanan Diterima' }}</span>
                             </template>
                         </button>
                     </form>
@@ -93,6 +93,75 @@
             </div>
         </div>
 
+        @if ($order->isServiceOrder())
+            <!-- 2A. Detail Pelayanan & Timeline Pengerjaan Jasa -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-2">
+                    <h3 class="text-xs font-bold text-slate-800 uppercase tracking-wide flex items-center gap-2 border-b border-slate-100 pb-2 font-heading">
+                        <svg class="w-4 h-4 text-secondary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+                        Detail Pelayanan Jasa
+                    </h3>
+                    <div class="text-xs space-y-2 text-slate-700 pt-1">
+                        <div class="flex justify-between gap-2">
+                            <span class="text-slate-500">Jenis Pelayanan:</span>
+                            <span class="font-bold text-secondary">{{ $order->service_mode_label ?? 'Online / Digital' }}</span>
+                        </div>
+                        <div class="flex justify-between gap-2">
+                            <span class="text-slate-500">Estimasi Pengerjaan:</span>
+                            <span class="font-semibold text-slate-900">{{ $order->shipping_estimate ?? '-' }}</span>
+                        </div>
+                        @if ($order->service_location)
+                            <div class="pt-1">
+                                <span class="text-slate-500 block">Lokasi Pelayanan:</span>
+                                <span class="font-semibold text-slate-900">{{ $order->service_location }}</span>
+                            </div>
+                        @endif
+                        @if ($order->notes)
+                            <div class="pt-1">
+                                <span class="text-slate-500 block">Catatan Kebutuhan:</span>
+                                <span class="text-slate-800">{{ $order->notes }}</span>
+                            </div>
+                        @endif
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-3">
+                    <h3 class="text-xs font-bold text-slate-800 uppercase tracking-wide border-b border-slate-100 pb-2 font-heading">Status Pengerjaan Jasa</h3>
+                    <p class="text-sm font-bold text-primary">{{ $order->status_label }}</p>
+                    <p class="text-xs text-slate-500">Tanpa pengiriman paket atau biaya ongkos kirim barang fisik.</p>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
+                <h3 class="text-xs font-bold text-slate-800 uppercase tracking-wide font-heading">Timeline Pengerjaan Jasa</h3>
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+                    <div class="p-3 rounded-xl border {{ $order->status !== 'cancelled' ? 'border-emerald-200 bg-emerald-50/50' : 'border-slate-200 bg-slate-50' }}">
+                        <div class="font-bold text-slate-900">1. Menunggu / Dibuat</div>
+                        <div class="text-[11px] text-slate-500 mt-0.5">{{ $order->created_at->format('d M Y, H:i') }}</div>
+                    </div>
+                    <div class="p-3 rounded-xl border {{ in_array($order->status, ['processing', 'shipped', 'completed']) ? 'border-emerald-200 bg-emerald-50/50' : 'border-slate-200 bg-slate-50' }}">
+                        <div class="font-bold text-slate-900">2. Jasa Diproses</div>
+                        <div class="text-[11px] text-slate-500 mt-0.5">{{ $order->payment?->paid_at ? $order->payment->paid_at->format('d M Y, H:i') : 'Menunggu pembayaran' }}</div>
+                    </div>
+                    <div class="p-3 rounded-xl border {{ $order->service_started_at ? 'border-emerald-200 bg-emerald-50/50' : 'border-slate-200 bg-slate-50' }}">
+                        <div class="font-bold text-slate-900">3. Sedang Dikerjakan</div>
+                        <div class="text-[11px] text-slate-500 mt-0.5">
+                            @if ($order->service_completed_at)
+                                Selesai dikerjakan: {{ $order->service_completed_at->format('d M Y, H:i') }}
+                            @elseif ($order->service_started_at)
+                                Mulai: {{ $order->service_started_at->format('d M Y, H:i') }}
+                            @else
+                                Menunggu pengerjaan
+                            @endif
+                        </div>
+                    </div>
+                    <div class="p-3 rounded-xl border {{ $order->status === 'completed' ? 'border-emerald-200 bg-emerald-50/50' : 'border-slate-200 bg-slate-50' }}">
+                        <div class="font-bold text-slate-900">4. Pesanan Selesai</div>
+                        <div class="text-[11px] text-slate-500 mt-0.5">{{ $order->completed_at ? $order->completed_at->format('d M Y, H:i') : 'Menunggu konfirmasi Anda' }}</div>
+                    </div>
+                </div>
+            </div>
+        @else
         <!-- 2. Alamat & Ekspedisi Pengiriman -->
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
             <!-- Alamat Penerima -->
@@ -186,6 +255,7 @@
                 </div>
             </div>
         @endif
+        @endif
 
         <!-- 3. Rincian Produk Dipesan -->
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
@@ -252,7 +322,7 @@
                                         <a href="{{ route('reviews.create', ['order' => $order->id, 'orderItem' => $item->id]) }}" 
                                             class="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-2 bg-primary hover:bg-[#172554] text-white rounded-xl transition shadow-sm hover:shadow min-h-[38px]">
                                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"/></svg>
-                                            <span>Beri Ulasan</span>
+                                            <span>{{ $order->isServiceOrder() ? 'Berikan Ulasan Jasa' : 'Beri Ulasan' }}</span>
                                         </a>
                                     @endif
                                 </div>

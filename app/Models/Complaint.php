@@ -44,6 +44,19 @@ class Complaint extends Model
         'lainnya' => 'Lainnya',
     ];
 
+    public const SERVICE_CATEGORIES = [
+        'hasil_tidak_sesuai' => 'Hasil Pekerjaan Tidak Sesuai',
+        'pekerjaan_belum_selesai' => 'Pekerjaan Belum Selesai',
+        'kualitas_tidak_sesuai' => 'Kualitas Layanan Tidak Sesuai',
+        'penyedia_tidak_merespons' => 'Penyedia Jasa Tidak Merespons',
+        'lainnya' => 'Lainnya',
+    ];
+
+    public static function categoriesForOrder(?Order $order): array
+    {
+        return ($order && $order->isServiceOrder()) ? self::SERVICE_CATEGORIES : self::CATEGORIES;
+    }
+
     public const STATUS_LABELS = [
         'open' => 'Menunggu Respon Penjual',
         'responded' => 'Ditanggapi Penjual',

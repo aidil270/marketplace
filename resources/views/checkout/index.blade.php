@@ -2,17 +2,20 @@
     @php
         $defaultCourierCode = config('shipping.default_courier', 'jnt');
         $courierCosts = collect($couriers)->mapWithKeys(fn ($c, $k) => [$k => (float) ($c['cost'] ?? 0)])->all();
-        $storeShippingConfig = $itemsByStore->mapWithKeys(function ($storeItems, $storeId) use ($defaultCourierCode) {
-            $st = $storeItems->first()->product->store;
-            return [
-                (string) $storeId => [
-                    'defaultMethod' => $defaultCourierCode,
-                    'sellerDeliveryEnabled' => $st ? $st->supportsSellerDelivery() : false,
-                    'sellerDeliveryFee' => $st ? (float) ($st->seller_delivery_fee ?? 0) : 0,
-                    'sellerDeliveryAreas' => $st ? array_map(fn ($a) => mb_strtolower(trim((string) $a)), $st->seller_delivery_areas ?? []) : [],
-                ],
-            ];
-        })->all();
+        $storeShippingConfig = $checkoutGroups
+            ->filter(fn ($groupItems, $key) => \Illuminate\Support\Str::endsWith((string) $key, ':physical'))
+            ->mapWithKeys(function ($storeItems, $groupKey) use ($defaultCourierCode) {
+                $st = $storeItems->first()->product->store;
+                $storeId = $st->id;
+                return [
+                    (string) $storeId => [
+                        'defaultMethod' => $defaultCourierCode,
+                        'sellerDeliveryEnabled' => $st ? $st->supportsSellerDelivery() : false,
+                        'sellerDeliveryFee' => $st ? (float) ($st->seller_delivery_fee ?? 0) : 0,
+                        'sellerDeliveryAreas' => $st ? array_map(fn ($a) => mb_strtolower(trim((string) $a)), $st->seller_delivery_areas ?? []) : [],
+                    ],
+                ];
+            })->all();
     @endphp
     <div
         class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 sm:pb-6 space-y-6"
@@ -39,9 +42,10 @@
         <form action="{{ route('checkout.process') }}" method="POST" id="checkoutForm" @submit="submitting = true" class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
             @csrf
 
-            <!-- Left 2 Cols: Alamat, Produk per Toko, Pilihan Kurir -->
+            <!-- Left 2 Cols: Alamat / Lokasi Pelayanan, Produk & Jasa per Toko -->
             <div class="lg:col-span-2 space-y-6">
-                <!-- 1. Alamat Pengiriman -->
+                @if ($hasPhysicalItems)
+                <!-- 1. Alamat Pengiriman (Hanya untuk Produk Fisik) -->
                 <div class="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200 shadow-sm space-y-4">
                     <div class="flex items-center justify-between border-b border-slate-100 pb-3">
                         <h2 class="text-xs sm:text-sm font-extrabold text-slate-900 uppercase tracking-wide flex items-center gap-2 font-heading">
@@ -121,19 +125,41 @@
                         </div>
                     </div>
                 </div>
+                @endif
 
-                <!-- 2. Rincian Produk Dipesan per Toko -->
+                @if ($hasOnsiteCustomerService)
+                <!-- Lokasi Pelayanan untuk Jasa Datang ke Lokasi Pelanggan -->
+                <div class="bg-white rounded-2xl p-5 sm:p-6 border border-sky-200 shadow-sm space-y-3">
+                    <h2 class="text-xs sm:text-sm font-extrabold text-slate-900 uppercase tracking-wide flex items-center gap-2 font-heading">
+                        <svg class="w-4 h-4 text-secondary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/></svg>
+                        Alamat Lokasi Pelayanan Jasa
+                    </h2>
+                    <p class="text-xs text-slate-500">Masukkan alamat lengkap tempat penyedia jasa akan datang melayani Anda (bukan alamat pengiriman paket).</p>
+                    <textarea name="service_location" rows="2" required
+                        placeholder="Contoh: Jl. Kemang Raya No. 12, Jakarta Selatan (patokan depan minimarket)"
+                        class="w-full text-xs rounded-xl border-slate-300 focus:border-secondary focus:ring focus:ring-secondary/20 py-2.5 px-3">{{ old('service_location', $selectedAddress ? "{$selectedAddress->full_address}, {$selectedAddress->city}, {$selectedAddress->province}" : '') }}</textarea>
+                </div>
+                @endif
+
+                <!-- 2. Rincian Produk & Jasa Dipesan -->
                 <div class="space-y-4">
-                    @foreach ($itemsByStore as $storeId => $storeItems)
+                    @foreach ($checkoutGroups as $groupKey => $storeItems)
                         @php
-                            $store = $storeItems->first()->product->store;
+                            $firstProduct = $storeItems->first()->product;
+                            $store = $firstProduct->store;
+                            $storeId = $store->id;
+                            $isServiceGroup = \Illuminate\Support\Str::endsWith((string) $groupKey, ':service');
                             $storeSubtotal = $storeItems->sum(fn ($i) => \App\Services\CartService::getItemUnitPrice($i) * $i->quantity);
                         @endphp
                         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
                             <!-- Store Header -->
                             <div class="bg-slate-50 px-5 py-3 border-b border-slate-200 flex items-center justify-between text-xs">
                                 <div class="flex items-center gap-2">
-                                    <span class="bg-primary/10 text-primary text-xs font-bold px-2 py-0.5 rounded-md border border-primary/20">Toko</span>
+                                    @if ($isServiceGroup)
+                                        <span class="bg-sky-100 text-secondary text-xs font-bold px-2 py-0.5 rounded-md border border-sky-200">Jasa / Layanan</span>
+                                    @else
+                                        <span class="bg-primary/10 text-primary text-xs font-bold px-2 py-0.5 rounded-md border border-primary/20">Produk Fisik</span>
+                                    @endif
                                     <span class="font-bold text-slate-900">{{ $store->name ?? 'Toko' }}</span>
                                     <span class="text-slate-300">&bull;</span>
                                     <span class="text-slate-500">{{ $store->city ?? 'Indonesia' }}</span>
@@ -174,6 +200,32 @@
                                     </div>
                                 @endforeach
 
+                                @if ($isServiceGroup)
+                                    <!-- Informasi Layanan Jasa (Tanpa Ongkos Kirim Barang) -->
+                                    <div class="bg-sky-50/70 rounded-xl p-4 border border-sky-200 mt-3 space-y-3 text-xs">
+                                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                            <span class="font-bold text-slate-800">Metode Pelayanan: {{ $firstProduct->service_mode_label ?? 'Online / Digital' }}</span>
+                                            <span class="text-xs font-extrabold text-emerald-700">Tanpa Ongkos Kirim (Rp0)</span>
+                                        </div>
+                                        @if ($firstProduct->service_estimate_label)
+                                            <p class="text-slate-600">Estimasi pengerjaan: <strong class="text-slate-900">{{ $firstProduct->service_estimate_label }}</strong></p>
+                                        @endif
+                                        @if ($firstProduct->service_mode === 'at_provider')
+                                            <p class="text-slate-600">
+                                                Lokasi penyedia jasa: <strong class="text-slate-900">{{ $store->address ? $store->address . ', ' : '' }}{{ $store->city ?? 'Indonesia' }}</strong>
+                                                @if ($firstProduct->service_area) ({{ $firstProduct->service_area }}) @endif
+                                            </p>
+                                        @elseif ($firstProduct->service_mode === 'onsite_customer' && $firstProduct->service_area)
+                                            <p class="text-slate-600">Wilayah layanan: <strong class="text-slate-900">{{ $firstProduct->service_area }}</strong></p>
+                                        @endif
+                                        <div>
+                                            <label class="font-bold text-slate-700 block mb-1">Catatan Kebutuhan Pelanggan (Opsional):</label>
+                                            <textarea name="service_notes[{{ $groupKey }}]" rows="2"
+                                                placeholder="Jelaskan kebutuhan, brief, atau jadwal yang diinginkan untuk penyedia jasa..."
+                                                class="w-full text-xs rounded-xl border-slate-300 focus:border-secondary focus:ring focus:ring-secondary/20 py-2 px-3">{{ old("service_notes.{$groupKey}") }}</textarea>
+                                        </div>
+                                    </div>
+                                @else
                                 <!-- Pilihan Metode Pengiriman Toko Ini -->
                                 <div class="bg-slate-50 rounded-xl p-4 border border-slate-200 mt-3 space-y-3 text-xs">
                                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -262,6 +314,7 @@
                                         </div>
                                     @endif
                                 </div>
+                                @endif
                             </div>
                         </div>
                     @endforeach

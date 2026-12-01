@@ -21,7 +21,14 @@ class AdminDashboardController extends Controller
         $totalUsers = User::count();
         $totalStores = Store::count();
         $totalActiveProducts = Product::where('is_active', true)->count();
+        $totalPhysicalProducts = Product::where('is_active', true)->physical()->count();
+        $totalActiveServices = Product::where('is_active', true)->service()->count();
         $totalOrders = Order::count();
+        $totalPhysicalOrders = Order::where('order_type', '!=', 'service')->count();
+        $totalServiceOrders = Order::where('order_type', 'service')->count();
+        $serviceCommissionTotal = (float) Order::where('order_type', 'service')
+            ->whereIn('status', ['processing', 'shipped', 'completed'])
+            ->sum('commission_amount');
         $pendingOrders = Order::where('status', 'pending')->count();
         $processingOrders = Order::where('status', 'processing')->count();
 
@@ -79,7 +86,12 @@ class AdminDashboardController extends Controller
             'totalUsers',
             'totalStores',
             'totalActiveProducts',
+            'totalPhysicalProducts',
+            'totalActiveServices',
             'totalOrders',
+            'totalPhysicalOrders',
+            'totalServiceOrders',
+            'serviceCommissionTotal',
             'pendingOrders',
             'processingOrders',
             'totalPaidRevenue',

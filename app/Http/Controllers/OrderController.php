@@ -126,6 +126,10 @@ class OrderController extends Controller
                 return null;
             }
 
+            if ($locked->isServiceOrder() && $locked->service_completed_at === null) {
+                return 'service_not_ready';
+            }
+
             $now = now();
             $locked->update([
                 'status' => 'completed',
@@ -141,6 +145,10 @@ class OrderController extends Controller
 
             return $locked;
         });
+
+        if ($completed === 'service_not_ready') {
+            return redirect()->back()->with('error', 'Penyedia jasa belum menandai pekerjaan selesai.');
+        }
 
         if (! $completed) {
             return redirect()->back()->with('error', 'Pesanan hanya dapat diselesaikan jika barang telah berstatus dikirim.');

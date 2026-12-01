@@ -15,10 +15,16 @@ class OrderItem extends Model
         'order_id',
         'product_id',
         'product_variant_id',
+        'listing_type',
         'product_name',
         'product_price',
         'quantity',
         'subtotal',
+        'item_snapshot',
+    ];
+
+    protected $attributes = [
+        'listing_type' => 'physical',
     ];
 
     protected function casts(): array
@@ -27,6 +33,7 @@ class OrderItem extends Model
             'product_price' => 'decimal:2',
             'quantity' => 'integer',
             'subtotal' => 'decimal:2',
+            'item_snapshot' => 'array',
         ];
     }
 

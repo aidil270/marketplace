@@ -76,18 +76,18 @@
                         <span>Dashboard Penjual</span>
                     </a>
 
-                    <!-- Produk Saya -->
+                    <!-- Produk & Jasa Saya -->
                     <a href="{{ route('seller.products.index') }}" 
                         class="flex items-center gap-3 px-3 py-2.5 rounded-xl transition {{ request()->routeIs('seller.products.index') || request()->routeIs('seller.products.edit') ? 'bg-primary text-white shadow-sm' : 'text-slate-300 hover:bg-slate-800 hover:text-white' }}">
                         <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
-                        <span>Produk Saya</span>
+                        <span>Produk & Jasa Saya</span>
                     </a>
 
-                    <!-- Tambah Produk Baru -->
+                    <!-- Tambah Produk / Jasa -->
                     <a href="{{ route('seller.products.create') }}" 
                         class="flex items-center gap-3 px-3 py-2.5 rounded-xl transition {{ request()->routeIs('seller.products.create') ? 'bg-primary text-white shadow-sm' : 'text-slate-300 hover:bg-slate-800 hover:text-white' }}">
                         <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
-                        <span>Tambah Produk Baru</span>
+                        <span>Tambah Produk / Jasa</span>
                     </a>
 
                     <!-- Pesanan Penjual -->

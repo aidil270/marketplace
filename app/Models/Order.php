@@ -16,6 +16,7 @@ class Order extends Model
 
     protected $fillable = [
         'invoice_number',
+        'order_type',
         'user_id',
         'store_id',
         'payment_group_id',
@@ -25,6 +26,8 @@ class Order extends Model
         'shipping_method',
         'shipping_estimate',
         'shipping_snapshot',
+        'service_mode',
+        'service_location',
         'discount_amount',
         'final_amount',
         'commission_percent',
@@ -34,8 +37,14 @@ class Order extends Model
         'completed_at',
         'delivery_started_at',
         'seller_delivered_at',
+        'service_started_at',
+        'service_completed_at',
         'shipping_address',
         'notes',
+    ];
+
+    protected $attributes = [
+        'order_type' => 'physical',
     ];
 
     protected function casts(): array
@@ -44,6 +53,8 @@ class Order extends Model
             'completed_at' => 'datetime',
             'delivery_started_at' => 'datetime',
             'seller_delivered_at' => 'datetime',
+            'service_started_at' => 'datetime',
+            'service_completed_at' => 'datetime',
             'shipping_snapshot' => 'array',
             'total_amount' => 'decimal:2',
             'shipping_cost' => 'decimal:2',
@@ -55,13 +66,40 @@ class Order extends Model
         ];
     }
 
+    public function isServiceOrder(): bool
+    {
+        return $this->order_type === 'service';
+    }
+
     public function isSellerDelivery(): bool
     {
-        return $this->shipping_method === 'seller_delivery';
+        return ! $this->isServiceOrder() && $this->shipping_method === 'seller_delivery';
+    }
+
+    public function getServiceModeLabelAttribute(): ?string
+    {
+        if (! $this->isServiceOrder() || ! $this->service_mode) {
+            return null;
+        }
+
+        return Product::SERVICE_MODES[$this->service_mode] ?? $this->service_mode;
     }
 
     public function getStatusLabelAttribute(): string
     {
+        if ($this->isServiceOrder()) {
+            return match ($this->status) {
+                'pending' => 'Menunggu Pembayaran',
+                'processing' => 'Jasa Sedang Diproses',
+                'shipped' => $this->service_completed_at
+                    ? 'Pekerjaan Selesai — Menunggu Konfirmasi Pelanggan'
+                    : 'Jasa Sedang Dikerjakan',
+                'completed' => 'Pesanan Selesai',
+                'cancelled' => 'Dibatalkan',
+                default => ucfirst($this->status),
+            };
+        }
+
         if ($this->isSellerDelivery()) {
             return match ($this->status) {
                 'pending' => 'Menunggu Pembayaran',

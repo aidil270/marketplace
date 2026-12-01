@@ -82,7 +82,7 @@ class ComplaintController extends Controller
                 ->with('error', 'Pesanan ini tidak dapat dikomplain atau sudah memiliki tiket komplain.');
         }
 
-        $categoryKeys = implode(',', array_keys(Complaint::CATEGORIES));
+        $categoryKeys = implode(',', array_keys(Complaint::categoriesForOrder($order)));
 
         $validated = $request->validate([
             'category' => "required|in:{$categoryKeys}",

@@ -48,8 +48,18 @@ class CheckoutController extends Controller
             return redirect()->route('cart.index')->with('error', 'Silakan pilih minimal satu produk untuk melanjutkan checkout.');
         }
 
-        // Kelompokkan per toko
+        // Kelompokkan per toko & jenis penawaran (fisik vs jasa diproses sebagai grup order independen)
         $itemsByStore = $selectedItems->groupBy(fn ($item) => $item->product->store->id);
+        $checkoutGroups = $selectedItems->groupBy(function ($item) {
+            $type = $item->product->isService() ? Product::LISTING_SERVICE : Product::LISTING_PHYSICAL;
+            return $item->product->store->id . ':' . $type;
+        });
+
+        $hasPhysicalItems = $selectedItems->contains(fn ($item) => ! $item->product->isService());
+        $hasServiceItems = $selectedItems->contains(fn ($item) => $item->product->isService());
+        $hasOnsiteCustomerService = $selectedItems->contains(
+            fn ($item) => $item->product->isService() && $item->product->service_mode === 'onsite_customer'
+        );
 
         // Alamat pembeli
         $addresses = $user->addresses()->orderByDesc('is_primary')->latest()->get();
@@ -60,12 +70,15 @@ class CheckoutController extends Controller
         $defaultCourierKey = config('shipping.default_courier', 'jnt');
         $selectedCourier = $couriers[$defaultCourierKey] ?? reset($couriers);
 
-        // Hitung Subtotal barang
+        // Hitung Subtotal barang & jasa
         $subtotal = $selectedItems->sum(fn ($item) => CartService::getItemUnitPrice($item) * $item->quantity);
 
-        // Hitung Ongkir Total (tarif flat per toko)
+        // Hitung Ongkir Total (HANYA untuk grup produk fisik, jasa Rp0)
         $shippingCostPerStore = $selectedCourier['cost'] ?? 14000;
-        $totalShippingCost = $shippingCostPerStore * $itemsByStore->count();
+        $physicalGroupCount = $checkoutGroups->filter(
+            fn ($groupItems, $key) => Str::endsWith((string) $key, ':' . Product::LISTING_PHYSICAL)
+        )->count();
+        $totalShippingCost = $shippingCostPerStore * $physicalGroupCount;
 
         // Validasi Voucher dari Session
         $voucherCode = session('checkout_voucher');
@@ -87,6 +100,10 @@ class CheckoutController extends Controller
         return view('checkout.index', compact(
             'selectedItems',
             'itemsByStore',
+            'checkoutGroups',
+            'hasPhysicalItems',
+            'hasServiceItems',
+            'hasOnsiteCustomerService',
             'addresses',
             'selectedAddress',
             'couriers',
@@ -160,10 +177,28 @@ class CheckoutController extends Controller
         /** @var \App\Models\User $user */
         $user = Auth::user();
 
-        // 1. Validasi Alamat
+        // 1. Ambil Item Terpilih di Keranjang lebih dulu untuk menentukan kebutuhan alamat/lokasi
+        $cart = $this->cartService->getOrCreateCart($user);
+        $selectedItems = $cart->items()
+            ->where('is_selected', true)
+            ->with(['product.store.user', 'variant'])
+            ->get();
+
+        if ($selectedItems->isEmpty()) {
+            return redirect()->route('cart.index')->with('error', 'Keranjang belanja kosong atau belum ada produk yang dipilih.');
+        }
+
+        $hasPhysicalItems = $selectedItems->contains(fn ($item) => ! $item->product->isService());
+        $hasOnsiteCustomerService = $selectedItems->contains(
+            fn ($item) => $item->product->isService() && $item->product->service_mode === 'onsite_customer'
+        );
+
+        // 2. Validasi Alamat (wajib hanya jika ada produk fisik atau jasa datang ke lokasi pelanggan)
+        $address = null;
         $addressId = $request->input('address_id');
-        if (! $addressId) {
-            // Jika pembeli mengisi form alamat baru cepat
+        if ($addressId) {
+            $address = Address::where('user_id', $user->id)->findOrFail($addressId);
+        } elseif ($hasPhysicalItems) {
             $validatedAddress = $request->validate([
                 'recipient_name' => ['required', 'string', 'max:255'],
                 'phone_number' => ['required', 'string', 'max:20'],
@@ -177,32 +212,32 @@ class CheckoutController extends Controller
                 'user_id' => $user->id,
                 'is_primary' => ! $user->addresses()->exists(),
             ]));
-        } else {
-            $address = Address::where('user_id', $user->id)->findOrFail($addressId);
         }
 
-        // 2. Konfigurasi Ekspedisi Kurir
+        // Validasi lokasi pelayanan jika ada jasa onsite_customer
+        $serviceLocationInput = trim((string) $request->input('service_location', ''));
+        if ($hasOnsiteCustomerService && $serviceLocationInput === '' && ! $address) {
+            $request->validate([
+                'service_location' => ['required', 'string', 'max:500'],
+            ], [
+                'service_location.required' => 'Alamat lokasi pelayanan wajib diisi untuk jasa yang datang ke lokasi pelanggan.',
+            ]);
+        }
+
+        $resolvedServiceLocation = $serviceLocationInput !== ''
+            ? $serviceLocationInput
+            : ($address ? "{$address->full_address}, {$address->city}, {$address->province}" : null);
+
+        // 3. Konfigurasi Ekspedisi Kurir
         $defaultCourierKey = $request->input('courier', config('shipping.default_courier', 'jnt'));
         $shippingOptions = $request->input('shipping_options', []);
         $couriers = config('shipping.couriers', []);
         $defaultCourier = $couriers[$defaultCourierKey] ?? reset($couriers);
 
-        // 3. Ambil Item Terpilih di Keranjang
-        $cart = $this->cartService->getOrCreateCart($user);
-        $selectedItems = $cart->items()
-            ->where('is_selected', true)
-            ->with(['product.store', 'variant'])
-            ->get();
-
-        if ($selectedItems->isEmpty()) {
-            return redirect()->route('cart.index')->with('error', 'Keranjang belanja kosong atau belum ada produk yang dipilih.');
-        }
-
-        // 4. Validasi Toko & Stok Terkini Tepat Sebelum Transaksi
+        // 4. Validasi Toko, Ketersediaan Jasa & Stok Terkini Tepat Sebelum Transaksi
         foreach ($selectedItems as $item) {
             $product = $item->product;
             $variant = $item->variant;
-            $availableStock = $variant ? $variant->stock : $product->stock;
 
             if (
                 ! $product->is_active
@@ -215,20 +250,45 @@ class CheckoutController extends Controller
             ) {
                 return redirect()->route('cart.index')->with(
                     'error',
-                    "Produk {$product->name} tidak dapat diproses karena toko belum diverifikasi atau sedang dinonaktifkan."
+                    "Penawaran {$product->name} tidak dapat diproses karena toko belum diverifikasi atau sedang dinonaktifkan."
                 );
             }
 
-            if ($item->quantity > $availableStock) {
-                return redirect()->route('cart.index')->with(
-                    'error',
-                    "Stok untuk {$product->name} tidak mencukupi (tersisa {$availableStock}). Silakan sesuaikan jumlah pembelian."
-                );
+            if ($product->isService()) {
+                if (($product->service_availability ?? 'available') !== 'available') {
+                    return redirect()->route('cart.index')->with(
+                        'error',
+                        "Layanan {$product->name} saat ini sedang tidak tersedia."
+                    );
+                }
+
+                if ($product->service_mode === 'onsite_customer' && $product->service_area && $resolvedServiceLocation) {
+                    $areaTokens = array_filter(array_map('trim', explode(',', mb_strtolower($product->service_area))));
+                    $targetLoc = mb_strtolower($resolvedServiceLocation . ' ' . ($address->city ?? ''));
+                    $areaMatched = empty($areaTokens) || collect($areaTokens)->contains(fn ($area) => $area !== '' && str_contains($targetLoc, $area));
+                    if (! $areaMatched) {
+                        return redirect()->back()->withInput()->with(
+                            'error',
+                            "Lokasi pelayanan berada di luar wilayah layanan {$product->name} ({$product->service_area})."
+                        );
+                    }
+                }
+            } else {
+                $availableStock = $variant ? $variant->stock : $product->stock;
+                if ($item->quantity > $availableStock) {
+                    return redirect()->route('cart.index')->with(
+                        'error',
+                        "Stok untuk {$product->name} tidak mencukupi (tersisa {$availableStock}). Silakan sesuaikan jumlah pembelian."
+                    );
+                }
             }
         }
 
-        // 5. Kelompokkan per Toko
-        $itemsByStore = $selectedItems->groupBy(fn ($item) => $item->product->store->id);
+        // 5. Kelompokkan per Toko & Jenis Penawaran (Fisik vs Jasa)
+        $checkoutGroups = $selectedItems->groupBy(function ($item) {
+            $type = $item->product->isService() ? Product::LISTING_SERVICE : Product::LISTING_PHYSICAL;
+            return $item->product->store->id . ':' . $type;
+        });
         $totalSubtotal = $selectedItems->sum(fn ($item) => CartService::getItemUnitPrice($item) * $item->quantity);
 
         // 6. Voucher
@@ -248,8 +308,9 @@ class CheckoutController extends Controller
         try {
             $paymentGroup = DB::transaction(function () use (
                 $user,
-                $itemsByStore,
+                $checkoutGroups,
                 $address,
+                $resolvedServiceLocation,
                 $couriers,
                 $defaultCourier,
                 $defaultCourierKey,
@@ -260,12 +321,15 @@ class CheckoutController extends Controller
                 $request,
                 &$createdOrders
             ) {
-                $storeCount = $itemsByStore->count();
+                $groupCount = $checkoutGroups->count();
                 $discountDistributed = 0;
                 $currentIndex = 0;
 
-                foreach ($itemsByStore as $storeId => $storeItems) {
+                foreach ($checkoutGroups as $groupKey => $storeItems) {
                     $currentIndex++;
+                    [$storeIdStr, $groupType] = explode(':', (string) $groupKey);
+                    $storeId = (int) $storeIdStr;
+                    $isServiceOrder = ($groupType === Product::LISTING_SERVICE);
 
                     // Lock toko untuk mencegah race condition penghapusan/penonaktifan toko saat checkout
                     $storeModel = Store::whereKey($storeId)
@@ -279,51 +343,79 @@ class CheckoutController extends Controller
                         throw new \RuntimeException('Toko tidak tersedia, telah dihapus, atau sedang dinonaktifkan.');
                     }
 
-                    // Tentukan metode pengiriman per toko (validasi penuh di server)
-                    $chosenOption = is_array($shippingOptions) && array_key_exists($storeId, $shippingOptions)
-                        ? (string) $shippingOptions[$storeId]
-                        : (string) $defaultCourierKey;
+                    $recipientAddressText = $address
+                        ? "{$address->recipient_name} ({$address->phone_number})\n{$address->full_address}, {$address->city}, {$address->province} {$address->postal_code}"
+                        : null;
 
-                    if ($chosenOption === 'seller_delivery') {
-                        if (! $storeModel->supportsSellerDeliveryForCity($address->city)) {
-                            throw new \RuntimeException("Pengantaran langsung tidak tersedia untuk alamat Anda pada toko {$storeModel->name}.");
-                        }
+                    $orderServiceMode = null;
+                    $orderServiceLocation = null;
 
-                        $storeShippingCost = max(0, (float) $storeModel->seller_delivery_fee);
-                        $shippingMethod = 'seller_delivery';
-                        $shippingEstimate = $storeModel->seller_delivery_estimate_label ?? '1-3 jam';
+                    if ($isServiceOrder) {
+                        $primaryService = $storeItems->first()->product;
+                        $orderServiceMode = $primaryService->service_mode ?? 'online';
+                        $orderServiceLocation = match ($orderServiceMode) {
+                            'onsite_customer' => $resolvedServiceLocation,
+                            'at_provider' => trim(($storeModel->address ? $storeModel->address . ', ' : '') . ($storeModel->city ?? '') . ($primaryService->service_area ? " ({$primaryService->service_area})" : '')),
+                            default => 'Layanan Online / Digital',
+                        };
+                        $storeShippingCost = 0;
+                        $shippingMethod = 'service';
+                        $shippingEstimate = $primaryService->service_estimate_label ?? 'Sesuai kesepakatan';
                         $shippingSnapshot = [
-                            'method' => 'seller_delivery',
-                            'fee' => $storeShippingCost,
+                            'method' => 'service',
+                            'service_mode' => $orderServiceMode,
+                            'service_mode_label' => $primaryService->service_mode_label,
+                            'service_location' => $orderServiceLocation,
+                            'fee' => 0,
                             'estimate' => $shippingEstimate,
-                            'areas' => $storeModel->seller_delivery_areas ?? [],
-                            'note' => $storeModel->seller_delivery_note,
                         ];
-                        $shipmentCourierName = 'Diantar Penjual';
-                        $shipmentServiceType = 'SELLER_DELIVERY';
                     } else {
-                        $selectedCourier = $couriers[$chosenOption] ?? $defaultCourier;
-                        $storeShippingCost = (float) ($selectedCourier['cost'] ?? 14000);
-                        $shippingMethod = 'courier';
-                        $shippingEstimate = $selectedCourier['etd'] ?? '1-3 hari';
-                        $shippingSnapshot = [
-                            'method' => 'courier',
-                            'code' => $selectedCourier['code'] ?? $chosenOption,
-                            'name' => $selectedCourier['name'] ?? 'Kurir Reguler',
-                            'service' => $selectedCourier['service'] ?? 'REG',
-                            'fee' => $storeShippingCost,
-                            'estimate' => $shippingEstimate,
-                        ];
-                        $shipmentCourierName = $selectedCourier['name'] ?? 'Kurir Reguler';
-                        $shipmentServiceType = $selectedCourier['service'] ?? 'REG';
+                        // Tentukan metode pengiriman per toko (validasi penuh di server)
+                        $chosenOption = is_array($shippingOptions) && array_key_exists($storeId, $shippingOptions)
+                            ? (string) $shippingOptions[$storeId]
+                            : (string) $defaultCourierKey;
+
+                        if ($chosenOption === 'seller_delivery') {
+                            if (! $address || ! $storeModel->supportsSellerDeliveryForCity($address->city)) {
+                                throw new \RuntimeException("Pengantaran langsung tidak tersedia untuk alamat Anda pada toko {$storeModel->name}.");
+                            }
+
+                            $storeShippingCost = max(0, (float) $storeModel->seller_delivery_fee);
+                            $shippingMethod = 'seller_delivery';
+                            $shippingEstimate = $storeModel->seller_delivery_estimate_label ?? '1-3 jam';
+                            $shippingSnapshot = [
+                                'method' => 'seller_delivery',
+                                'fee' => $storeShippingCost,
+                                'estimate' => $shippingEstimate,
+                                'areas' => $storeModel->seller_delivery_areas ?? [],
+                                'note' => $storeModel->seller_delivery_note,
+                            ];
+                            $shipmentCourierName = 'Diantar Penjual';
+                            $shipmentServiceType = 'SELLER_DELIVERY';
+                        } else {
+                            $selectedCourier = $couriers[$chosenOption] ?? $defaultCourier;
+                            $storeShippingCost = (float) ($selectedCourier['cost'] ?? 14000);
+                            $shippingMethod = 'courier';
+                            $shippingEstimate = $selectedCourier['etd'] ?? '1-3 hari';
+                            $shippingSnapshot = [
+                                'method' => 'courier',
+                                'code' => $selectedCourier['code'] ?? $chosenOption,
+                                'name' => $selectedCourier['name'] ?? 'Kurir Reguler',
+                                'service' => $selectedCourier['service'] ?? 'REG',
+                                'fee' => $storeShippingCost,
+                                'estimate' => $shippingEstimate,
+                            ];
+                            $shipmentCourierName = $selectedCourier['name'] ?? 'Kurir Reguler';
+                            $shipmentServiceType = $selectedCourier['service'] ?? 'REG';
+                        }
                     }
 
-                    // Subtotal produk toko ini
+                    // Subtotal grup order ini
                     $storeSubtotal = $storeItems->sum(fn ($item) => CartService::getItemUnitPrice($item) * $item->quantity);
 
-                    // Alokasikan diskon voucher secara proporsional ke tiap toko
+                    // Alokasikan diskon voucher secara proporsional ke tiap grup order
                     if ($voucher && $totalSubtotal > 0) {
-                        if ($currentIndex === $storeCount) {
+                        if ($currentIndex === $groupCount) {
                             $storeDiscount = $totalDiscount - $discountDistributed;
                         } else {
                             $storeDiscount = round(($storeSubtotal / $totalSubtotal) * $totalDiscount, 2);
@@ -335,19 +427,18 @@ class CheckoutController extends Controller
 
                     $storeFinal = max(0, $storeSubtotal + $storeShippingCost - $storeDiscount);
 
-                    // Hitung Snapshot Komisi Marketplace (Persentase Efektif Toko atau Global Platform)
+                    // Hitung Snapshot Komisi Marketplace
                     $commissionPercent = $storeModel->effective_commission_percent;
                     $commissionAmount = round($storeSubtotal * ($commissionPercent / 100), 2);
                     $sellerNet = round($storeSubtotal - $commissionAmount, 2);
 
-                    // Generate Invoice Number Unik (contoh: INV/20261124/8K2LM1)
                     $invoiceNumber = 'INV/' . date('Ymd') . '/' . strtoupper(Str::random(6));
+                    $groupNotes = $request->input("service_notes.{$groupKey}") ?? $request->input('notes');
 
-                    $recipientAddressText = "{$address->recipient_name} ({$address->phone_number})\n{$address->full_address}, {$address->city}, {$address->province} {$address->postal_code}";
-
-                    // Buat Record Order dengan Snapshot Komisi & Pengiriman
+                    // Buat Record Order dengan Snapshot Komisi, Pengiriman, & Layanan
                     $order = Order::create([
                         'invoice_number' => $invoiceNumber,
+                        'order_type' => $isServiceOrder ? 'service' : 'physical',
                         'user_id' => $user->id,
                         'store_id' => $storeId,
                         'voucher_id' => $voucher?->id,
@@ -356,29 +447,45 @@ class CheckoutController extends Controller
                         'shipping_method' => $shippingMethod,
                         'shipping_estimate' => $shippingEstimate,
                         'shipping_snapshot' => $shippingSnapshot,
+                        'service_mode' => $orderServiceMode,
+                        'service_location' => $orderServiceLocation,
                         'discount_amount' => $storeDiscount,
                         'final_amount' => $storeFinal,
                         'commission_percent' => $commissionPercent,
                         'commission_amount' => $commissionAmount,
                         'seller_net' => $sellerNet,
                         'status' => 'pending',
-                        'shipping_address' => $recipientAddressText,
-                        'notes' => $request->input('notes'),
+                        'shipping_address' => $isServiceOrder ? ($orderServiceLocation ?? 'Layanan Online') : $recipientAddressText,
+                        'notes' => $groupNotes,
                     ]);
 
-                    // Simpan Order Items (Snapshot harga & nama produk)
+                    // Simpan Order Items dengan snapshot detail produk/jasa
                     foreach ($storeItems as $item) {
                         $unitPrice = CartService::getItemUnitPrice($item);
-                        $variantName = $item->variant ? " ({$item->variant->name}: {$item->variant->value})" : "";
+                        $variantName = $item->variant ? " ({$item->variant->name}: {$item->variant->value})" : '';
+                        $p = $item->product;
 
                         OrderItem::create([
                             'order_id' => $order->id,
                             'product_id' => $item->product_id,
                             'product_variant_id' => $item->product_variant_id,
-                            'product_name' => $item->product->name . $variantName,
+                            'listing_type' => $p->listing_type ?: Product::LISTING_PHYSICAL,
+                            'product_name' => $p->name . $variantName,
                             'product_price' => $unitPrice,
                             'quantity' => $item->quantity,
                             'subtotal' => $unitPrice * $item->quantity,
+                            'item_snapshot' => $p->isService() ? [
+                                'listing_type' => 'service',
+                                'pricing_unit' => $p->pricing_unit,
+                                'pricing_unit_label' => $p->pricing_unit_label,
+                                'pricing_unit_short' => $p->pricing_unit_short_label,
+                                'service_mode' => $p->service_mode,
+                                'service_mode_label' => $p->service_mode_label,
+                                'service_estimate' => $p->service_estimate_label,
+                                'service_area' => $p->service_area,
+                                'service_scope' => $p->service_scope,
+                                'service_terms' => $p->service_terms,
+                            ] : null,
                         ]);
                     }
 
@@ -396,15 +503,17 @@ class CheckoutController extends Controller
                         'gateway_response' => null,
                     ]);
 
-                    // Buat Record Shipment (status: pending)
-                    Shipment::create([
-                        'order_id' => $order->id,
-                        'courier_name' => $shipmentCourierName,
-                        'service_type' => $shipmentServiceType,
-                        'tracking_number' => null,
-                        'shipment_status' => 'pending',
-                        'recipient_address' => $recipientAddressText,
-                    ]);
+                    // Buat Record Shipment hanya untuk pesanan produk fisik
+                    if (! $isServiceOrder) {
+                        Shipment::create([
+                            'order_id' => $order->id,
+                            'courier_name' => $shipmentCourierName,
+                            'service_type' => $shipmentServiceType,
+                            'tracking_number' => null,
+                            'shipment_status' => 'pending',
+                            'recipient_address' => $recipientAddressText,
+                        ]);
+                    }
 
                     $createdOrders[] = $order;
                 }

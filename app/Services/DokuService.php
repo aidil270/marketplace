@@ -356,25 +356,31 @@ class DokuService
                     'gateway_response' => $gatewayPayload ?: null,
                 ]);
 
-                // Kurangi stok untuk tiap order item dengan aman (lockForUpdate)
-                $orderItems = OrderItem::where('order_id', $order->id)->get();
-                foreach ($orderItems as $item) {
-                    if ($item->product_variant_id) {
-                        $variant = ProductVariant::where('id', $item->product_variant_id)->lockForUpdate()->first();
-                        if ($variant) {
-                            if ($variant->stock < $item->quantity) {
-                                Log::warning("Peringatan Stok Kurang (Varian): Varian #{$variant->id} tersisa {$variant->stock}, dipesan {$item->quantity}. Stok tetap disesuaikan.");
-                            }
-                            $variant->decrement('stock', min($variant->stock, $item->quantity));
+                // Kurangi stok hanya untuk item produk fisik (jasa tidak mengurangi stok barang)
+                if (! $order->isServiceOrder()) {
+                    $orderItems = OrderItem::where('order_id', $order->id)->get();
+                    foreach ($orderItems as $item) {
+                        if ($item->listing_type === Product::LISTING_SERVICE) {
+                            continue;
                         }
-                    }
 
-                    $product = Product::where('id', $item->product_id)->lockForUpdate()->first();
-                    if ($product) {
-                        if ($product->stock < $item->quantity) {
-                            Log::warning("Peringatan Stok Kurang (Produk): Produk #{$product->id} tersisa {$product->stock}, dipesan {$item->quantity}. Stok tetap disesuaikan.");
+                        if ($item->product_variant_id) {
+                            $variant = ProductVariant::where('id', $item->product_variant_id)->lockForUpdate()->first();
+                            if ($variant) {
+                                if ($variant->stock < $item->quantity) {
+                                    Log::warning("Peringatan Stok Kurang (Varian): Varian #{$variant->id} tersisa {$variant->stock}, dipesan {$item->quantity}. Stok tetap disesuaikan.");
+                                }
+                                $variant->decrement('stock', min($variant->stock, $item->quantity));
+                            }
                         }
-                        $product->decrement('stock', min($product->stock, $item->quantity));
+
+                        $product = Product::where('id', $item->product_id)->lockForUpdate()->first();
+                        if ($product && ! $product->isService()) {
+                            if ($product->stock < $item->quantity) {
+                                Log::warning("Peringatan Stok Kurang (Produk): Produk #{$product->id} tersisa {$product->stock}, dipesan {$item->quantity}. Stok tetap disesuaikan.");
+                            }
+                            $product->decrement('stock', min($product->stock, $item->quantity));
+                        }
                     }
                 }
             }

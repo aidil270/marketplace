@@ -14,12 +14,23 @@ class ProductController extends Controller
         $categories = Category::where('is_active', true)
             ->whereNull('parent_id')
             ->withCount(['products' => fn ($query) => $query->available()])
+            ->orderBy('listing_type')
+            ->orderBy('name')
             ->get();
 
         $query = Product::available()
             ->with(['store', 'category', 'primaryImage'])
             ->withAvg('reviews', 'rating')
             ->withCount('reviews');
+
+        $offerType = $request->input('type', 'all');
+        if ($offerType === 'physical') {
+            $query->physical();
+        } elseif ($offerType === 'service') {
+            $query->service();
+        } else {
+            $offerType = 'all';
+        }
 
         // 1. Pencarian Kata Kunci
         if ($search = $request->input('q')) {
@@ -86,7 +97,7 @@ class ProductController extends Controller
             ? auth()->user()->wishlists()->pluck('product_id')->toArray()
             : [];
 
-        return view('products.index', compact('products', 'categories', 'selectedCategory', 'wishlistProductIds'));
+        return view('products.index', compact('products', 'categories', 'selectedCategory', 'wishlistProductIds', 'offerType'));
     }
 
     public function category(string $slug): View

@@ -74,7 +74,7 @@
                     </label>
                     <select id="category" name="category" required class="w-full text-xs rounded-xl border-slate-200 focus:border-primary focus:ring focus:ring-primary/20 transition py-2.5">
                         <option value="">-- Pilih Kategori Masalah --</option>
-                        @foreach (\App\Models\Complaint::CATEGORIES as $key => $label)
+                        @foreach (\App\Models\Complaint::categoriesForOrder($order) as $key => $label)
                             <option value="{{ $key }}" {{ old('category') === $key ? 'selected' : '' }}>
                                 {{ $label }}
                             </option>

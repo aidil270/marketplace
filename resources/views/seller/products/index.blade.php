@@ -21,22 +21,31 @@
         <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
             <div class="flex flex-col sm:flex-row items-center justify-between gap-4">
                 <div>
-                    <h3 class="font-bold text-slate-900 text-sm font-heading">Semua Produk ({{ $products->total() }})</h3>
-                    <p class="text-xs text-slate-500">Kelola informasi harga, stok, dan status produk jualanmu</p>
+                    <h3 class="font-bold text-slate-900 text-sm font-heading">Produk & Jasa ({{ $products->total() }})</h3>
+                    <p class="text-xs text-slate-500">Kelola informasi harga, ketersediaan, dan status penawaran toko</p>
                 </div>
                 <a href="{{ route('seller.products.create') }}" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-bold shadow-sm transition flex items-center justify-center gap-2">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
-                    <span>Tambah Produk Baru</span>
+                    <span>Tambah Produk / Jasa</span>
                 </a>
             </div>
 
             <!-- Filter & Search Form -->
-            <form method="GET" action="{{ route('seller.products.index') }}" class="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-3 border-t border-slate-100">
+            <form method="GET" action="{{ route('seller.products.index') }}" class="grid grid-cols-1 sm:grid-cols-5 gap-3 pt-3 border-t border-slate-100">
                 <!-- Search Input -->
                 <div class="sm:col-span-2 relative">
-                    <input type="text" name="q" value="{{ request('q') }}" placeholder="Cari nama produk..."
+                    <input type="text" name="q" value="{{ request('q') }}" placeholder="Cari nama produk atau jasa..."
                         class="w-full text-xs border-slate-300 rounded-xl pl-9 focus:ring-primary focus:border-primary shadow-sm" />
                     <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                </div>
+
+                <!-- Jenis Penawaran -->
+                <div>
+                    <select name="listing_type" onchange="this.form.submit()" class="w-full text-xs border-slate-300 rounded-xl focus:ring-primary focus:border-primary shadow-sm">
+                        <option value="">Semua Penawaran</option>
+                        <option value="physical" {{ request('listing_type') === 'physical' ? 'selected' : '' }}>Produk Fisik</option>
+                        <option value="service" {{ request('listing_type') === 'service' ? 'selected' : '' }}>Jasa / Layanan</option>
+                    </select>
                 </div>
 
                 <!-- Kategori Dropdown -->
@@ -58,7 +67,7 @@
                         <option value="active" {{ request('status') === 'active' ? 'selected' : '' }}>Aktif</option>
                         <option value="inactive" {{ request('status') === 'inactive' ? 'selected' : '' }}>Nonaktif</option>
                     </select>
-                    @if (request()->hasAny(['q', 'category_id', 'status']))
+                    @if (request()->hasAny(['q', 'listing_type', 'category_id', 'status']))
                         <a href="{{ route('seller.products.index') }}" class="p-2 text-slate-400 hover:text-slate-700 text-xs font-semibold" title="Reset Filter">
                             Reset
                         </a>
@@ -105,10 +114,17 @@
                                                 @endif
                                             </div>
                                             <div class="max-w-xs truncate">
+                                                <div class="flex items-center gap-1.5 mb-0.5">
+                                                    @if ($prod->isService())
+                                                        <span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-700 text-[10px] font-bold">Jasa</span>
+                                                    @else
+                                                        <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-bold">Produk</span>
+                                                    @endif
+                                                </div>
                                                 <a href="{{ route('products.show', $prod->slug) }}" target="_blank" class="font-bold text-slate-900 hover:text-primary transition truncate block" title="{{ $prod->name }}">
                                                     {{ $prod->name }}
                                                 </a>
-                                                <span class="text-[10px] text-slate-400 font-mono">SKU / ID: #{{ $prod->id }}</span>
+                                                <span class="text-[10px] text-slate-400 font-mono">ID: #{{ $prod->id }}</span>
                                             </div>
                                         </div>
                                     </td>
@@ -121,13 +137,22 @@
                                     <!-- Harga -->
                                     <td class="px-6 py-4 font-black text-primary tabular-price">
                                         Rp{{ number_format($prod->price, 0, ',', '.') }}
+                                        @if ($prod->isService() && $prod->pricing_unit_short_label)
+                                            <span class="text-[10px] font-semibold text-slate-500">/ {{ $prod->pricing_unit_short_label }}</span>
+                                        @endif
                                     </td>
 
-                                    <!-- Stok -->
+                                    <!-- Stok / Ketersediaan -->
                                     <td class="px-6 py-4">
-                                        <span class="px-2 py-0.5 rounded text-[11px] font-black tabular-price {{ $prod->stock <= 5 ? ($prod->stock == 0 ? 'bg-rose-500 text-white' : 'bg-amber-100 text-amber-800') : 'bg-slate-100 text-slate-700' }}">
-                                            {{ $prod->stock }} unit
-                                        </span>
+                                        @if ($prod->isService())
+                                            <span class="px-2 py-0.5 rounded text-[11px] font-bold {{ ($prod->service_availability ?? 'available') === 'available' ? 'bg-sky-50 text-sky-700' : 'bg-amber-100 text-amber-800' }}">
+                                                {{ $prod->service_availability_label }}
+                                            </span>
+                                        @else
+                                            <span class="px-2 py-0.5 rounded text-[11px] font-black tabular-price {{ $prod->stock <= 5 ? ($prod->stock == 0 ? 'bg-rose-500 text-white' : 'bg-amber-100 text-amber-800') : 'bg-slate-100 text-slate-700' }}">
+                                                {{ $prod->stock }} unit
+                                            </span>
+                                        @endif
                                     </td>
 
                                     <!-- Terjual -->
