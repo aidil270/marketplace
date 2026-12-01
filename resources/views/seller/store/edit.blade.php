@@ -22,35 +22,42 @@
         @endif
 
         <!-- Card Toko Overview -->
-        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-            <div class="relative h-40 bg-gradient-to-r from-secondary to-primary flex items-end p-6">
-                @if ($store->banner_url)
-                    <img src="{{ $store->banner_url }}" alt="{{ $store->name }}" class="absolute inset-0 w-full h-full object-cover">
-                    <div class="absolute inset-0 bg-black/40"></div>
-                @endif
-                <div class="relative z-10 flex items-center justify-between w-full">
-                    <div class="flex items-center gap-4">
-                        <div class="w-16 h-16 rounded-2xl bg-white shadow-md border-2 border-white overflow-hidden flex items-center justify-center font-black text-secondary text-2xl">
-                            @if ($store->logo_url)
-                                <img src="{{ $store->logo_url }}" alt="{{ $store->name }}" class="w-full h-full object-cover">
-                            @else
-                                {{ strtoupper(substr($store->name, 0, 1)) }}
-                            @endif
-                        </div>
-                        <div class="text-white drop-shadow">
-                            <h2 class="text-xl font-black">{{ $store->name }}</h2>
-                            <p class="text-xs text-white/90 flex items-center gap-1">
-                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-                                {{ $store->city }} &bull; Bergabung {{ $store->created_at->format('M Y') }}
-                            </p>
-                        </div>
+        <div
+            class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden"
+            x-data="bannerCropper({{ Js::from($store->banner_url) }})"
+        >
+            <!-- Preview Banner 4:1 (Konsisten dengan halaman toko publik) -->
+            <div data-banner-url="{{ $store->banner_url }}" class="w-full aspect-[4/1] bg-gradient-to-r from-secondary to-primary overflow-hidden border-b border-gray-100 relative">
+                <template x-if="previewBannerUrl">
+                    <img :src="previewBannerUrl" alt="{{ $store->name }}" class="w-full h-full object-cover object-center block">
+                </template>
+                <span x-show="hasCroppedBanner" x-cloak class="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-emerald-600 text-white text-[10px] font-bold shadow">
+                    Preview Banner Baru (Belum Disimpan)
+                </span>
+            </div>
+
+            <div class="px-6 py-4 bg-white border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="flex items-center gap-4">
+                    <div class="w-16 h-16 rounded-2xl bg-white shadow-md border-2 border-gray-100 overflow-hidden flex items-center justify-center font-black text-secondary text-2xl shrink-0">
+                        @if ($store->logo_url)
+                            <img src="{{ $store->logo_url }}" alt="{{ $store->name }}" class="w-full h-full object-cover">
+                        @else
+                            {{ strtoupper(substr($store->name, 0, 1)) }}
+                        @endif
                     </div>
-                    <a href="{{ route('stores.show', $store->slug) }}" target="_blank"
-                        class="bg-white/90 hover:bg-white text-gray-900 text-xs font-bold px-4 py-2 rounded-xl shadow transition flex items-center gap-1.5">
-                        <svg class="w-3.5 h-3.5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
-                        <span>Kunjungi Toko Publik</span>
-                    </a>
+                    <div>
+                        <h2 class="text-lg font-black text-gray-900">{{ $store->name }}</h2>
+                        <p class="text-xs text-gray-500 flex items-center gap-1">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                            {{ $store->city }} &bull; Bergabung {{ $store->created_at->format('M Y') }}
+                        </p>
+                    </div>
                 </div>
+                <a href="{{ route('stores.show', $store->slug) }}" target="_blank"
+                    class="bg-slate-100 hover:bg-slate-200 text-gray-900 text-xs font-bold px-4 py-2 rounded-xl transition inline-flex items-center gap-1.5 self-start sm:self-auto">
+                    <svg class="w-3.5 h-3.5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                    <span>Kunjungi Toko Publik</span>
+                </a>
             </div>
 
             <!-- Edit Form -->
@@ -132,9 +139,20 @@
                         <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
                             Ganti Banner Toko
                         </label>
-                        <input type="file" name="banner" id="banner" accept="image/png, image/jpeg, image/webp"
-                            class="block w-full text-xs text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-secondary/10 file:text-secondary hover:file:bg-secondary/20 cursor-pointer" />
-                        <p class="mt-1 text-[11px] text-gray-400">Gunakan gambar banner berukuran 1200 × 300 px dengan rasio 4:1 untuk hasil terbaik. Maks 4MB.</p>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <input type="file" name="banner" id="banner" x-ref="bannerInput" @change="onFileSelected($event)" accept="image/png, image/jpeg, image/webp"
+                                class="block flex-1 min-w-0 text-xs text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-secondary/10 file:text-secondary hover:file:bg-secondary/20 cursor-pointer" />
+                            <button
+                                type="button"
+                                x-show="previewBannerUrl"
+                                x-cloak
+                                @click="openExistingBanner()"
+                                class="px-3 py-2 rounded-lg border border-secondary text-secondary hover:bg-secondary/10 text-xs font-bold transition shrink-0"
+                            >
+                                Sesuaikan Banner
+                            </button>
+                        </div>
+                        <p class="mt-1 text-[11px] text-gray-400">Gunakan gambar banner berukuran 1200 × 300 px (atau 1600 × 400 px) dengan rasio 4:1 untuk hasil terbaik. Maks 4MB.</p>
                     </div>
                 </div>
 
@@ -146,6 +164,72 @@
                     </button>
                 </div>
             </form>
+
+            <!-- Modal Sesuaikan Banner Toko (4:1 Crop & Pan/Zoom) -->
+            <div x-show="modalOpen" x-cloak class="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4">
+                <div class="bg-white rounded-2xl max-w-3xl w-full p-5 sm:p-6 space-y-4 shadow-2xl" @click.stop>
+                    <div class="flex items-center justify-between border-b border-gray-100 pb-3">
+                        <div>
+                            <h3 class="text-base font-extrabold text-gray-900">Sesuaikan Banner Toko</h3>
+                            <p class="text-xs text-gray-500">Geser dan atur ukuran gambar agar pas pada area banner rasio 4:1.</p>
+                        </div>
+                        <button type="button" @click="cancelCrop()" class="p-1.5 text-gray-400 hover:text-gray-700 rounded-lg">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                        </button>
+                    </div>
+
+                    <!-- Area Crop 4:1 -->
+                    <div
+                        x-ref="cropBox"
+                        @pointerdown="startDrag($event)"
+                        @pointermove.window="onDrag($event)"
+                        @pointerup.window="endDrag()"
+                        @pointercancel.window="endDrag()"
+                        class="relative w-full aspect-[4/1] bg-slate-900 rounded-xl overflow-hidden border-2 border-primary/50 cursor-grab active:cursor-grabbing select-none touch-none"
+                    >
+                        <img
+                            x-show="sourceUrl"
+                            :src="sourceUrl"
+                            alt="Crop Banner"
+                            draggable="false"
+                            :style="`width: ${imgW}px; height: ${imgH}px; transform: translate3d(${offsetX}px, ${offsetY}px, 0) scale(${scale}); transform-origin: top left; max-width: none;`"
+                            class="pointer-events-none select-none"
+                        >
+                        <div class="absolute inset-0 pointer-events-none border border-white/40 rounded-xl"></div>
+                    </div>
+
+                    <!-- Kontrol Zoom & Reset -->
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                        <div class="flex items-center gap-2 flex-1">
+                            <button type="button" @click="adjustZoom(-0.1)" class="w-8 h-8 rounded-lg bg-white border border-slate-300 text-slate-700 font-bold hover:bg-slate-100 flex items-center justify-center" title="Zoom Out">-</button>
+                            <input
+                                type="range"
+                                :min="minScale"
+                                :max="maxScale"
+                                :step="Math.max(0.001, (maxScale - minScale) / 100)"
+                                :value="scale"
+                                @input="setZoom(parseFloat($event.target.value))"
+                                class="flex-1 accent-primary cursor-pointer"
+                            >
+                            <button type="button" @click="adjustZoom(0.1)" class="w-8 h-8 rounded-lg bg-white border border-slate-300 text-slate-700 font-bold hover:bg-slate-100 flex items-center justify-center" title="Zoom In">+</button>
+                        </div>
+                        <button type="button" @click="resetPosition()" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-100">
+                            Reset Posisi
+                        </button>
+                    </div>
+
+                    <p x-show="cropError" x-cloak class="text-xs font-semibold text-rose-600" x-text="cropError"></p>
+
+                    <div class="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
+                        <button type="button" @click="cancelCrop()" class="px-4 py-2 rounded-xl border border-gray-300 text-gray-700 text-xs font-bold hover:bg-gray-50">
+                            Batal
+                        </button>
+                        <button type="button" @click="applyCrop()" class="px-5 py-2 rounded-xl bg-primary hover:bg-emerald-700 text-white text-xs font-bold shadow-sm">
+                            Terapkan Banner
+                        </button>
+                    </div>
+                </div>
+            </div>
         </div>
 
         <!-- Pengaturan Pengantaran Langsung oleh Penjual -->
@@ -346,4 +430,178 @@
             </form>
         </div>
     </div>
+
+    <script>
+        function bannerCropper(initialBannerUrl) {
+            return {
+                previewBannerUrl: initialBannerUrl || null,
+                hasCroppedBanner: false,
+                modalOpen: false,
+                sourceUrl: null,
+                sourceImage: null,
+                imgW: 1,
+                imgH: 1,
+                scale: 1,
+                minScale: 1,
+                maxScale: 3,
+                offsetX: 0,
+                offsetY: 0,
+                dragging: false,
+                dragStartX: 0,
+                dragStartY: 0,
+                startOffsetX: 0,
+                startOffsetY: 0,
+                openedFromFileInput: false,
+                cropError: '',
+
+                onFileSelected(event) {
+                    const file = event.target.files && event.target.files[0];
+                    if (!file) return;
+                    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+                        this.cropError = 'Format gambar harus JPG, PNG, atau WEBP.';
+                        return;
+                    }
+                    this.openedFromFileInput = true;
+                    const reader = new FileReader();
+                    reader.onload = (e) => this.loadSourceImage(e.target.result);
+                    reader.readAsDataURL(file);
+                },
+
+                openExistingBanner() {
+                    if (!this.previewBannerUrl) return;
+                    this.openedFromFileInput = false;
+                    this.loadSourceImage(this.previewBannerUrl);
+                },
+
+                loadSourceImage(url) {
+                    this.cropError = '';
+                    const img = new Image();
+                    img.crossOrigin = 'anonymous';
+                    img.onload = () => {
+                        this.sourceImage = img;
+                        this.sourceUrl = url;
+                        this.imgW = img.naturalWidth || img.width;
+                        this.imgH = img.naturalHeight || img.height;
+                        this.modalOpen = true;
+                        this.$nextTick(() => this.resetPosition());
+                    };
+                    img.onerror = () => {
+                        this.cropError = 'Gagal memuat gambar untuk disesuaikan.';
+                    };
+                    img.src = url;
+                },
+
+                resetPosition() {
+                    const box = this.$refs.cropBox;
+                    if (!box || !this.imgW || !this.imgH) return;
+                    const boxW = box.clientWidth || 720;
+                    const boxH = box.clientHeight || (boxW / 4);
+                    this.minScale = Math.max(boxW / this.imgW, boxH / this.imgH);
+                    this.maxScale = this.minScale * 3;
+                    this.scale = this.minScale;
+                    this.offsetX = (boxW - this.imgW * this.scale) / 2;
+                    this.offsetY = (boxH - this.imgH * this.scale) / 2;
+                    this.clampOffsets();
+                },
+
+                setZoom(newScale) {
+                    const box = this.$refs.cropBox;
+                    if (!box) return;
+                    const boxW = box.clientWidth;
+                    const boxH = box.clientHeight;
+                    const prevScale = this.scale;
+                    const clampedScale = Math.min(this.maxScale, Math.max(this.minScale, newScale));
+                    const centerX = boxW / 2;
+                    const centerY = boxH / 2;
+                    const imgCenterX = (centerX - this.offsetX) / prevScale;
+                    const imgCenterY = (centerY - this.offsetY) / prevScale;
+                    this.scale = clampedScale;
+                    this.offsetX = centerX - imgCenterX * clampedScale;
+                    this.offsetY = centerY - imgCenterY * clampedScale;
+                    this.clampOffsets();
+                },
+
+                adjustZoom(delta) {
+                    const step = (this.maxScale - this.minScale) * delta;
+                    this.setZoom(this.scale + step);
+                },
+
+                clampOffsets() {
+                    const box = this.$refs.cropBox;
+                    if (!box) return;
+                    const boxW = box.clientWidth;
+                    const boxH = box.clientHeight;
+                    const minX = Math.min(0, boxW - this.imgW * this.scale);
+                    const minY = Math.min(0, boxH - this.imgH * this.scale);
+                    this.offsetX = Math.min(0, Math.max(minX, this.offsetX));
+                    this.offsetY = Math.min(0, Math.max(minY, this.offsetY));
+                },
+
+                startDrag(event) {
+                    this.dragging = true;
+                    this.dragStartX = event.clientX;
+                    this.dragStartY = event.clientY;
+                    this.startOffsetX = this.offsetX;
+                    this.startOffsetY = this.offsetY;
+                },
+
+                onDrag(event) {
+                    if (!this.dragging) return;
+                    this.offsetX = this.startOffsetX + (event.clientX - this.dragStartX);
+                    this.offsetY = this.startOffsetY + (event.clientY - this.dragStartY);
+                    this.clampOffsets();
+                },
+
+                endDrag() {
+                    this.dragging = false;
+                },
+
+                cancelCrop() {
+                    this.modalOpen = false;
+                    this.dragging = false;
+                    if (this.openedFromFileInput && !this.hasCroppedBanner && this.$refs.bannerInput) {
+                        this.$refs.bannerInput.value = '';
+                    }
+                },
+
+                applyCrop() {
+                    const box = this.$refs.cropBox;
+                    if (!box || !this.sourceImage) return;
+                    const boxW = box.clientWidth;
+                    const boxH = box.clientHeight;
+                    const outW = 1600;
+                    const outH = 400;
+
+                    const canvas = document.createElement('canvas');
+                    canvas.width = outW;
+                    canvas.height = outH;
+                    const ctx = canvas.getContext('2d');
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(0, 0, outW, outH);
+
+                    const sx = Math.max(0, -this.offsetX / this.scale);
+                    const sy = Math.max(0, -this.offsetY / this.scale);
+                    const sw = Math.min(this.imgW - sx, boxW / this.scale);
+                    const sh = Math.min(this.imgH - sy, boxH / this.scale);
+
+                    ctx.drawImage(this.sourceImage, sx, sy, sw, sh, 0, 0, outW, outH);
+
+                    canvas.toBlob((blob) => {
+                        if (!blob) {
+                            this.cropError = 'Gagal memproses hasil potongan banner.';
+                            return;
+                        }
+                        const croppedFile = new File([blob], 'store-banner.jpg', { type: 'image/jpeg' });
+                        const dt = new DataTransfer();
+                        dt.items.add(croppedFile);
+                        this.$refs.bannerInput.files = dt.files;
+
+                        this.previewBannerUrl = canvas.toDataURL('image/jpeg', 0.92);
+                        this.hasCroppedBanner = true;
+                        this.modalOpen = false;
+                    }, 'image/jpeg', 0.92);
+                }
+            };
+        }
+    </script>
 </x-seller-layout>
