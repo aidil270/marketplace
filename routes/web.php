@@ -178,6 +178,8 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::get('/pengguna', [AdminUserController::class, 'index'])->name('users.index');
     Route::get('/pengguna/{user}', [AdminUserController::class, 'show'])->name('users.show');
     Route::patch('/pengguna/{user}/toggle-status', [AdminUserController::class, 'toggleStatus'])->name('users.toggle-status');
+    Route::delete('/pengguna/{user}', [AdminUserController::class, 'destroy'])->name('users.destroy');
+    Route::patch('/pengguna/{user}/pulihkan', [AdminUserController::class, 'restore'])->name('users.restore');
 
     // 3. Kelola Toko
     Route::get('/toko', [AdminStoreController::class, 'index'])->name('stores.index');

@@ -45,7 +45,12 @@ class LoginRequest extends FormRequest
         $credentials = array_merge($this->only('email', 'password'), ['is_active' => true]);
 
         if (! Auth::attempt($credentials, $this->boolean('remember'))) {
-            $user = \App\Models\User::where('email', $this->email)->first();
+            $user = \App\Models\User::withTrashed()->where('email', $this->email)->first();
+            if ($user && $user->trashed()) {
+                throw ValidationException::withMessages([
+                    'email' => 'Akun Anda telah dihapus dan tidak dapat digunakan untuk masuk.',
+                ]);
+            }
             if ($user && ! $user->is_active && \Illuminate\Support\Facades\Hash::check($this->password, $user->password)) {
                 throw ValidationException::withMessages([
                     'email' => 'Akun Anda telah dinonaktifkan oleh Administrator.',

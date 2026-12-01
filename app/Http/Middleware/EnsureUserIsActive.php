@@ -15,14 +15,17 @@ class EnsureUserIsActive
      */
     public function handle(Request $request, Closure $next): Response
     {
-        if (Auth::check() && ! Auth::user()->is_active) {
+        if (Auth::check() && (Auth::user()->trashed() || ! Auth::user()->is_active)) {
+            $isTrashed = Auth::user()->trashed();
             Auth::logout();
 
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
             return redirect()->route('login')
-                ->with('error', 'Akun Anda telah dinonaktifkan oleh Administrator. Silakan hubungi customer service.');
+                ->with('error', $isTrashed
+                    ? 'Akun Anda telah dihapus dan tidak dapat diakses lagi.'
+                    : 'Akun Anda telah dinonaktifkan oleh Administrator. Silakan hubungi customer service.');
         }
 
         return $next($request);
