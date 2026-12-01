@@ -23,7 +23,8 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         if (
-            str_contains(request()->getHost(), 'trycloudflare.com')
+            app()->isProduction()
+            || str_contains(request()->getHost(), 'trycloudflare.com')
             || request()->header('X-Forwarded-Proto') === 'https'
         ) {
             URL::forceScheme('https');

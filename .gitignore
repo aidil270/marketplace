@@ -1,9 +1,11 @@
 *.log
+*.sql
+*.sql.gz
+*.dump
 .DS_Store
 .env
-.env.backup
-.env.production
-.env.qa
+.env.*
+!.env.example
 .phpactor.json
 .phpunit.result.cache
 /.fleet
@@ -19,6 +21,12 @@
 /public/storage
 /storage/*.key
 /storage/pail
+/storage/logs/*.log
+/storage/app/private/*
+!/storage/app/private/.gitignore
+/storage/app/public/*
+!/storage/app/public/.gitignore
+/qa-reports/
 /vendor
 Homestead.json
 Homestead.yaml
