@@ -9,13 +9,30 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
             <!-- Store Profile Header Card -->
             <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-                <!-- 1. Banner Toko (Terpisah dari area teks informasi toko, tanpa overlay gelap) -->
+                <!-- 1. Banner Toko (Adaptive 2-Layer, terpisah dari area teks informasi toko) -->
                 @if ($store->banner_url)
-                    <div class="w-full h-36 sm:h-52 md:h-64 bg-slate-100 border-b border-slate-200 flex items-center justify-center overflow-hidden">
+                    <div
+                        class="relative w-full h-[140px] sm:h-[200px] lg:h-[260px] bg-slate-100 border-b border-slate-200 overflow-hidden"
+                        x-data="{ isWide: false }"
+                    >
+                        <!-- Layer 1: Background adaptif (mengisi sisi kiri/kanan bila rasio bukan horizontal 4:1) -->
+                        <img
+                            src="{{ $store->banner_url }}"
+                            alt=""
+                            aria-hidden="true"
+                            x-show="!isWide"
+                            class="absolute inset-0 w-full h-full object-cover object-center scale-110 blur-xl opacity-70 pointer-events-none select-none"
+                        >
+                        <div x-show="!isWide" class="absolute inset-0 bg-white/15 pointer-events-none"></div>
+
+                        <!-- Layer 2: Gambar utama utuh & proporsional -->
                         <img
                             src="{{ $store->banner_url }}"
                             alt="Banner {{ $store->name }}"
-                            class="w-full h-full object-contain object-center"
+                            @load="const r = $el.naturalHeight ? ($el.naturalWidth / $el.naturalHeight) : 0; isWide = r >= 2.8;"
+                            x-init="if ($el.complete && $el.naturalHeight) { isWide = ($el.naturalWidth / $el.naturalHeight) >= 2.8; }"
+                            :class="isWide ? 'object-cover' : 'object-contain'"
+                            class="relative z-[1] w-full h-full object-center"
                         >
                     </div>
                 @else

@@ -134,7 +134,7 @@
                         </label>
                         <input type="file" name="banner" id="banner" accept="image/png, image/jpeg, image/webp"
                             class="block w-full text-xs text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-secondary/10 file:text-secondary hover:file:bg-secondary/20 cursor-pointer" />
-                        <p class="mt-1 text-[11px] text-gray-400">Ukuran banner yang disarankan: 1200 × 300 px dengan rasio 4:1. Maks 4MB.</p>
+                        <p class="mt-1 text-[11px] text-gray-400">Gunakan gambar banner berukuran 1200 × 300 px dengan rasio 4:1 untuk hasil terbaik. Maks 4MB.</p>
                     </div>
                 </div>
 
