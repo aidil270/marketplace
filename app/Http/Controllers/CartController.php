@@ -7,6 +7,7 @@ use App\Services\CartService;
 use Exception;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -21,7 +22,9 @@ class CartController extends Controller
      */
     public function index(): View
     {
-        $cart = $this->cartService->getOrCreateCart(auth()->user());
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
+        $cart = $this->cartService->getOrCreateCart($user);
 
         $items = $cart->items()
             ->with(['product.store', 'product.primaryImage', 'variant'])
@@ -50,7 +53,8 @@ class CartController extends Controller
         ]);
 
         try {
-            $user = auth()->user();
+            /** @var \App\Models\User $user */
+            $user = Auth::user();
             $cartItem = $this->cartService->addItem(
                 $user,
                 (int) $validated['product_id'],

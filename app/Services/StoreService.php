@@ -5,6 +5,8 @@ namespace App\Services;
 use App\Models\Role;
 use App\Models\Store;
 use App\Models\User;
+use App\Notifications\NewStorePendingNotification;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 class StoreService
@@ -42,7 +44,7 @@ class StoreService
             $user->update(['role_id' => $sellerRole->id]);
         }
 
-        return $user->store()->create([
+        $store = $user->store()->create([
             'name' => $data['name'],
             'slug' => $slug,
             'description' => $data['description'] ?? null,
@@ -50,6 +52,18 @@ class StoreService
             'phone' => $data['phone'],
             'logo' => $logoUrl ?? ($data['logo'] ?? null),
             'is_active' => true,
+            'verification_status' => 'pending',
         ]);
+
+        try {
+            $activeAdmins = User::whereHas('role', fn ($q) => $q->where('name', 'admin'))->where('is_active', true)->get();
+            foreach ($activeAdmins as $admin) {
+                $admin->notify(new NewStorePendingNotification($store, false));
+            }
+        } catch (\Throwable $e) {
+            Log::error('Gagal mengirim notifikasi toko baru ke admin: ' . $e->getMessage());
+        }
+
+        return $store;
     }
 }

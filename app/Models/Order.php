@@ -24,7 +24,11 @@ class Order extends Model
         'shipping_cost',
         'discount_amount',
         'final_amount',
+        'commission_percent',
+        'commission_amount',
+        'seller_net',
         'status',
+        'completed_at',
         'shipping_address',
         'notes',
     ];
@@ -32,10 +36,14 @@ class Order extends Model
     protected function casts(): array
     {
         return [
+            'completed_at' => 'datetime',
             'total_amount' => 'decimal:2',
             'shipping_cost' => 'decimal:2',
             'discount_amount' => 'decimal:2',
             'final_amount' => 'decimal:2',
+            'commission_percent' => 'decimal:2',
+            'commission_amount' => 'decimal:2',
+            'seller_net' => 'decimal:2',
         ];
     }
 
@@ -82,5 +90,31 @@ class Order extends Model
     public function reviews(): HasMany
     {
         return $this->hasMany(Review::class);
+    }
+
+    public function complaint(): HasOne
+    {
+        return $this->hasOne(Complaint::class);
+    }
+
+    /**
+     * Cek apakah pesanan memenuhi syarat untuk diajukan komplain.
+     */
+    public function canBeComplained(): bool
+    {
+        if ($this->complaint()->exists()) {
+            return false;
+        }
+
+        if (in_array($this->status, ['processing', 'shipped'], true)) {
+            return true;
+        }
+
+        if ($this->status === 'completed') {
+            $completionDate = $this->completed_at ?? $this->shipment?->delivered_at;
+            return $completionDate && $completionDate->isAfter(now()->subDays(7));
+        }
+
+        return false;
     }
 }

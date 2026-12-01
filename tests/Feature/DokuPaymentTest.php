@@ -67,6 +67,8 @@ class DokuPaymentTest extends TestCase
             'slug' => 'toko-elektronik-maju',
             'city' => 'Jakarta Barat',
             'is_active' => true,
+            'verification_status' => 'approved',
+            'verified_at' => now(),
         ]);
 
         $this->store2 = Store::create([
@@ -75,6 +77,8 @@ class DokuPaymentTest extends TestCase
             'slug' => 'toko-pakaian-keren',
             'city' => 'Bandung',
             'is_active' => true,
+            'verification_status' => 'approved',
+            'verified_at' => now(),
         ]);
 
         $category = Category::create([

@@ -3,8 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\Order;
+use App\Notifications\OrderCancelledNotification;
+use App\Notifications\OrderCompletedSellerNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
@@ -17,7 +20,7 @@ class OrderController extends Controller
     {
         $status = $request->input('status', 'all');
 
-        $query = Order::where('user_id', auth()->id())
+        $query = Order::where('user_id', Auth::id())
             ->with([
                 'store',
                 'items.product.primaryImage',
@@ -99,6 +102,12 @@ class OrderController extends Controller
             }
         }
 
+        try {
+            $order->user?->notify(new OrderCancelledNotification($order, 'Pesanan dibatalkan oleh pembeli.'));
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('Gagal mengirim notifikasi pembatalan order: ' . $e->getMessage());
+        }
+
         return redirect()->route('orders.show', $order->id)
             ->with('success', 'Pesanan #' . $order->invoice_number . ' telah berhasil dibatalkan.');
     }
@@ -114,13 +123,25 @@ class OrderController extends Controller
             return redirect()->back()->with('error', 'Pesanan hanya dapat diselesaikan jika barang telah berstatus dikirim.');
         }
 
-        $order->update(['status' => 'completed']);
+        $order->update([
+            'status' => 'completed',
+            'completed_at' => now(),
+        ]);
 
         if ($order->shipment) {
             $order->shipment->update([
                 'shipment_status' => 'delivered',
                 'delivered_at' => now(),
             ]);
+        }
+
+        try {
+            $sellerUser = $order->store?->user;
+            if ($sellerUser) {
+                $sellerUser->notify(new OrderCompletedSellerNotification($order));
+            }
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('Gagal mengirim notifikasi pesanan selesai: ' . $e->getMessage());
         }
 
         return redirect()->route('orders.show', $order->id)

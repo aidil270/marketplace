@@ -28,6 +28,24 @@ class ProductCatalogTest extends TestCase
         $response->assertSee('Rekomendasi Untukmu');
     }
 
+    public function test_homepage_does_not_display_flash_sale_or_download_app_and_keeps_main_sections(): void
+    {
+        $response = $this->get('/');
+
+        $response->assertStatus(200);
+
+        // Pastikan tidak ada elemen Flash Sale maupun Download App
+        $response->assertDontSee('FLASH SALE');
+        $response->assertDontSee('Lihat Semua Flash Sale');
+        $response->assertDontSee('Download Aplikasi');
+        $response->assertDontSee('Google Play Store');
+        $response->assertDontSee('Apple App Store');
+
+        // Pastikan bagian utama tetap ada
+        $response->assertSee('Kategori Pilihan');
+        $response->assertSee('Rekomendasi Untukmu');
+    }
+
     public function test_product_catalog_page_can_be_rendered(): void
     {
         $response = $this->get('/produk');

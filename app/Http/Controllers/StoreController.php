@@ -17,6 +17,7 @@ class StoreController extends Controller
     {
         $store = Store::where('slug', $slug)
             ->where('is_active', true)
+            ->where('verification_status', 'approved')
             ->firstOrFail();
 
         // Rating rata-rata & ulasan

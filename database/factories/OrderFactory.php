@@ -19,6 +19,9 @@ class OrderFactory extends Factory
         $shipping = 15000;
         $discount = 0;
         $final = $total + $shipping - $discount;
+        $commPercent = 5.0;
+        $commAmount = round($total * ($commPercent / 100), 2);
+        $sellerNet = round($total - $commAmount, 2);
 
         return [
             'invoice_number' => 'INV-' . date('Ymd') . '-' . strtoupper(Str::random(6)),
@@ -29,6 +32,9 @@ class OrderFactory extends Factory
             'shipping_cost' => $shipping,
             'discount_amount' => $discount,
             'final_amount' => $final,
+            'commission_percent' => $commPercent,
+            'commission_amount' => $commAmount,
+            'seller_net' => $sellerNet,
             'status' => fake()->randomElement(['pending', 'processing', 'shipped', 'completed', 'cancelled']),
             'notes' => fake()->optional()->sentence(),
         ];

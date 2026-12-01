@@ -6,8 +6,11 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Review;
 use App\Models\ReviewImage;
+use App\Notifications\NewReviewNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
 
 class ReviewController extends Controller
@@ -17,7 +20,8 @@ class ReviewController extends Controller
      */
     public function create(Order $order, OrderItem $orderItem): View|RedirectResponse
     {
-        $user = auth()->user();
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
 
         // 1. Otorisasi kepemilikan pesanan
         if ($order->user_id !== $user->id) {
@@ -51,7 +55,8 @@ class ReviewController extends Controller
      */
     public function store(Request $request, Order $order, OrderItem $orderItem): RedirectResponse
     {
-        $user = auth()->user();
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
 
         if ($order->user_id !== $user->id) {
             abort(403, 'Anda tidak memiliki akses ke pesanan ini.');
@@ -107,6 +112,15 @@ class ReviewController extends Controller
             }
         }
 
+        try {
+            $seller = $review->product?->store?->user;
+            if ($seller) {
+                $seller->notify(new NewReviewNotification($review));
+            }
+        } catch (\Throwable $e) {
+            Log::error('Gagal mengirim notifikasi ulasan baru: ' . $e->getMessage());
+        }
+
         return redirect()->route('orders.show', $order->id)
             ->with('success', 'Terima kasih! Ulasan Anda berhasil dikirim.');
     }
@@ -116,7 +130,8 @@ class ReviewController extends Controller
      */
     public function edit(Review $review): View|RedirectResponse
     {
-        $user = auth()->user();
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
 
         if ($review->user_id !== $user->id) {
             abort(403, 'Anda tidak berhak mengedit ulasan ini.');
@@ -138,7 +153,8 @@ class ReviewController extends Controller
      */
     public function update(Request $request, Review $review): RedirectResponse
     {
-        $user = auth()->user();
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
 
         if ($review->user_id !== $user->id) {
             abort(403, 'Anda tidak berhak mengedit ulasan ini.');

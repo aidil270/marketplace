@@ -54,6 +54,8 @@ class SellerTest extends TestCase
             'city' => 'Jakarta Selatan',
             'phone' => '081234567891',
             'is_active' => true,
+            'verification_status' => 'approved',
+            'verified_at' => now(),
         ]);
 
         $this->seller2 = User::factory()->create([
@@ -69,6 +71,8 @@ class SellerTest extends TestCase
             'city' => 'Bandung',
             'phone' => '081234567892',
             'is_active' => true,
+            'verification_status' => 'approved',
+            'verified_at' => now(),
         ]);
 
         $this->category = Category::create([

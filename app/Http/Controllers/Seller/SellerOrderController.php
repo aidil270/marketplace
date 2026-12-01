@@ -3,9 +3,12 @@
 namespace App\Http\Controllers\Seller;
 
 use App\Http\Controllers\Controller;
+use App\Notifications\OrderShippedNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
 
 class SellerOrderController extends Controller
@@ -15,7 +18,9 @@ class SellerOrderController extends Controller
      */
     public function index(Request $request): View
     {
-        $store = auth()->user()->store;
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
+        $store = $user->store;
 
         // Hitung total kuantitas per status untuk badge tab
         $counts = [
@@ -57,7 +62,9 @@ class SellerOrderController extends Controller
      */
     public function show(string $orderNumber): View
     {
-        $store = auth()->user()->store;
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
+        $store = $user->store;
 
         $order = $store->orders()
             ->where('invoice_number', $orderNumber)
@@ -72,7 +79,9 @@ class SellerOrderController extends Controller
      */
     public function ship(Request $request, string $orderNumber): RedirectResponse
     {
-        $store = auth()->user()->store;
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
+        $store = $user->store;
 
         $order = $store->orders()
             ->where('invoice_number', $orderNumber)
@@ -108,6 +117,12 @@ class SellerOrderController extends Controller
             // Perbarui status pesanan menjadi shipped
             $order->update(['status' => 'shipped']);
         });
+
+        try {
+            $order->user?->notify(new OrderShippedNotification($order, $validated['courier_name'], $validated['tracking_number']));
+        } catch (\Throwable $e) {
+            Log::error('Gagal mengirim notifikasi pesanan dikirim: ' . $e->getMessage());
+        }
 
         return redirect()->route('seller.orders.show', $order->invoice_number)
             ->with('success', 'Pesanan berhasil dikirim! Nomor resi telah tersimpan.');

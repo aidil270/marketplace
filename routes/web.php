@@ -1,22 +1,31 @@
 <?php
 
 use App\Http\Controllers\AddressController;
+use App\Http\Controllers\Admin\AdminCommissionController;
+use App\Http\Controllers\Admin\AdminComplaintController;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminStoreController;
 use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\CartController;
+use App\Http\Controllers\ChatController;
 use App\Http\Controllers\CheckoutController;
+use App\Http\Controllers\ComplaintController;
+use App\Http\Controllers\ComplaintEvidenceController;
 use App\Http\Controllers\DokuWebhookController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PaymentGroupController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReviewController;
+use App\Http\Controllers\Seller\SellerChatController;
+use App\Http\Controllers\Seller\SellerComplaintController;
 use App\Http\Controllers\Seller\SellerDashboardController;
 use App\Http\Controllers\Seller\SellerOrderController;
 use App\Http\Controllers\Seller\SellerProductController;
 use App\Http\Controllers\Seller\SellerRegisterController;
+use App\Http\Controllers\Seller\SellerReportController;
 use App\Http\Controllers\Seller\SellerStoreController;
 use App\Http\Controllers\StoreController;
 use App\Http\Controllers\WishlistController;
@@ -84,6 +93,31 @@ Route::middleware('auth')->group(function () {
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
+    // Notifikasi Dalam Aplikasi
+    Route::get('/notifikasi', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::post('/notifikasi/{id}/read', [NotificationController::class, 'read'])->name('notifications.read');
+    Route::post('/notifikasi/mark-all-read', [NotificationController::class, 'markAllRead'])->name('notifications.mark-all-read');
+
+    // Komplain Pembeli
+    Route::get('/komplain', [ComplaintController::class, 'index'])->name('complaints.index');
+    Route::get('/pesanan/{order}/komplain', [ComplaintController::class, 'create'])->name('complaints.create');
+    Route::post('/pesanan/{order}/komplain', [ComplaintController::class, 'store'])->name('complaints.store');
+    Route::get('/komplain/{complaint}', [ComplaintController::class, 'show'])->name('complaints.show');
+    Route::post('/komplain/{complaint}/batal', [ComplaintController::class, 'cancel'])->name('complaints.cancel');
+    Route::post('/komplain/{complaint}/terima-solusi', [ComplaintController::class, 'acceptSolution'])->name('complaints.accept-solution');
+    Route::post('/komplain/{complaint}/eskalasi', [ComplaintController::class, 'escalate'])->name('complaints.escalate');
+
+    // Berkas Bukti Komplain Privat
+    Route::get('/komplain/bukti/{evidence}', [ComplaintEvidenceController::class, 'show'])->name('complaints.evidence');
+
+    // Fitur Chat Pembeli
+    Route::get('/chat', [ChatController::class, 'index'])->name('chat.index');
+    Route::post('/chat/mulai', [ChatController::class, 'start'])->name('chat.start');
+    Route::post('/chat/{conversation}/messages', [ChatController::class, 'sendMessage'])->name('chat.send');
+    Route::get('/chat/{conversation}/messages', [ChatController::class, 'messages'])->name('chat.messages');
+    Route::post('/chat/{conversation}/read', [ChatController::class, 'markAsRead'])->name('chat.read');
+    Route::get('/chat/lampiran/{message}', [ChatController::class, 'attachment'])->name('chat.attachment');
+
     // Pendaftaran Penjual (Bagi User Login yang Belum Punya Toko)
     Route::get('/penjual/daftar', [SellerRegisterController::class, 'create'])->name('seller.register');
     Route::post('/penjual/daftar', [SellerRegisterController::class, 'store'])->name('seller.register.store');
@@ -97,6 +131,7 @@ Route::middleware(['auth', 'seller'])->prefix('penjual')->name('seller.')->group
     // 2. Pengaturan Profil Toko
     Route::get('/toko', [SellerStoreController::class, 'edit'])->name('store.edit');
     Route::put('/toko', [SellerStoreController::class, 'update'])->name('store.update');
+    Route::patch('/toko/ajukan-ulang', [SellerStoreController::class, 'reapply'])->name('store.reapply');
 
     // 3. Manajemen Produk Toko
     Route::get('/produk', [SellerProductController::class, 'index'])->name('products.index');
@@ -111,8 +146,24 @@ Route::middleware(['auth', 'seller'])->prefix('penjual')->name('seller.')->group
 
     // 4. Manajemen Pesanan Toko
     Route::get('/pesanan', [SellerOrderController::class, 'index'])->name('orders.index');
-    Route::get('/pesanan/{order_number}', [SellerOrderController::class, 'show'])->name('orders.show');
-    Route::post('/pesanan/{order_number}/kirim', [SellerOrderController::class, 'ship'])->name('orders.ship');
+    Route::post('/pesanan/{order_number}/kirim', [SellerOrderController::class, 'ship'])->where('order_number', '[A-Za-z0-9\/_-]+')->name('orders.ship');
+    Route::get('/pesanan/{order_number}', [SellerOrderController::class, 'show'])->where('order_number', '[A-Za-z0-9\/_-]+')->name('orders.show');
+
+    // 5. Laporan Penjualan Toko
+    Route::get('/laporan', [SellerReportController::class, 'index'])->name('reports.index');
+    Route::get('/laporan/export-csv', [SellerReportController::class, 'exportCsv'])->name('reports.export-csv');
+
+    // 6. Manajemen Komplain Toko
+    Route::get('/komplain', [SellerComplaintController::class, 'index'])->name('complaints.index');
+    Route::get('/komplain/{complaint}', [SellerComplaintController::class, 'show'])->name('complaints.show');
+    Route::post('/komplain/{complaint}/tanggapi', [SellerComplaintController::class, 'respond'])->name('complaints.respond');
+
+    // 7. Chat Pelanggan Toko
+    Route::get('/chat', [SellerChatController::class, 'index'])->name('chat.index');
+    Route::post('/chat/{conversation}/messages', [SellerChatController::class, 'sendMessage'])->name('chat.send');
+    Route::get('/chat/{conversation}/messages', [SellerChatController::class, 'messages'])->name('chat.messages');
+    Route::post('/chat/{conversation}/read', [SellerChatController::class, 'markAsRead'])->name('chat.read');
+    Route::get('/chat/lampiran/{message}', [SellerChatController::class, 'attachment'])->name('chat.attachment');
 });
 
 // Area Khusus Administrator
@@ -129,6 +180,19 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::get('/toko', [AdminStoreController::class, 'index'])->name('stores.index');
     Route::get('/toko/{store}', [AdminStoreController::class, 'show'])->name('stores.show');
     Route::patch('/toko/{store}/toggle-status', [AdminStoreController::class, 'toggleStatus'])->name('stores.toggle-status');
+    Route::patch('/toko/{store}/approve', [AdminStoreController::class, 'approve'])->name('stores.approve');
+    Route::patch('/toko/{store}/reject', [AdminStoreController::class, 'reject'])->name('stores.reject');
+    Route::patch('/toko/{store}/commission', [AdminStoreController::class, 'updateCommission'])->name('stores.update-commission');
+
+    // 4. Komisi Platform
+    Route::get('/komisi', [AdminCommissionController::class, 'index'])->name('commissions.index');
+    Route::put('/komisi/global', [AdminCommissionController::class, 'updateGlobalSetting'])->name('commissions.update-global');
+
+    // 5. Mediasi Komplain & Sengketa
+    Route::get('/komplain', [AdminComplaintController::class, 'index'])->name('complaints.index');
+    Route::get('/komplain/{complaint}', [AdminComplaintController::class, 'show'])->name('complaints.show');
+    Route::post('/komplain/{complaint}/selesaikan', [AdminComplaintController::class, 'resolve'])->name('complaints.resolve');
+    Route::post('/komplain/{complaint}/tolak', [AdminComplaintController::class, 'reject'])->name('complaints.reject');
 });
 
 require __DIR__.'/auth.php';

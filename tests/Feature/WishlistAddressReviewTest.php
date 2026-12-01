@@ -59,6 +59,8 @@ class WishlistAddressReviewTest extends TestCase
             'slug' => 'toko-mitra-uji',
             'city' => 'Jakarta Selatan',
             'is_active' => true,
+            'verification_status' => 'approved',
+            'verified_at' => now(),
         ]);
 
         $this->category = Category::create([

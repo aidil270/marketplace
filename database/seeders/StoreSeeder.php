@@ -23,6 +23,8 @@ class StoreSeeder extends Seeder
                     'city' => 'Jakarta Pusat',
                     'address' => 'Mall Mangga Dua Lt. 3 No. 45, Jakarta Pusat',
                     'is_active' => true,
+                    'verification_status' => 'approved',
+                    'verified_at' => now(),
                 ]
             );
         }
@@ -37,6 +39,8 @@ class StoreSeeder extends Seeder
                     'city' => 'Bandung',
                     'address' => 'Jl. Riau No. 88, Citarum, Bandung',
                     'is_active' => true,
+                    'verification_status' => 'approved',
+                    'verified_at' => now(),
                 ]
             );
         }

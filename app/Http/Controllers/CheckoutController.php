@@ -7,15 +7,18 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Payment;
 use App\Models\PaymentGroup;
+use App\Models\PlatformSetting;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Shipment;
+use App\Models\Store;
 use App\Models\Voucher;
 use App\Services\CartService;
 use App\Services\DokuService;
 use Exception;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
@@ -31,7 +34,8 @@ class CheckoutController extends Controller
      */
     public function index(): View|RedirectResponse
     {
-        $user = auth()->user();
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
         $cart = $this->cartService->getOrCreateCart($user);
 
         // Ambil hanya item yang dipilih
@@ -153,7 +157,8 @@ class CheckoutController extends Controller
      */
     public function process(Request $request): RedirectResponse
     {
-        $user = auth()->user();
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
 
         // 1. Validasi Alamat
         $addressId = $request->input('address_id');
@@ -193,11 +198,18 @@ class CheckoutController extends Controller
             return redirect()->route('cart.index')->with('error', 'Keranjang belanja kosong atau belum ada produk yang dipilih.');
         }
 
-        // 4. Validasi Stok Terkini Tepat Sebelum Transaksi
+        // 4. Validasi Toko & Stok Terkini Tepat Sebelum Transaksi
         foreach ($selectedItems as $item) {
             $product = $item->product;
             $variant = $item->variant;
             $availableStock = $variant ? $variant->stock : $product->stock;
+
+            if (! $product->is_active || ! $product->store || ! $product->store->is_active || $product->store->verification_status !== 'approved') {
+                return redirect()->route('cart.index')->with(
+                    'error',
+                    "Produk {$product->name} tidak dapat diproses karena toko belum diverifikasi atau sedang dinonaktifkan."
+                );
+            }
 
             if ($item->quantity > $availableStock) {
                 return redirect()->route('cart.index')->with(
@@ -262,12 +274,18 @@ class CheckoutController extends Controller
 
                     $storeFinal = max(0, $storeSubtotal + $shippingCostPerStore - $storeDiscount);
 
+                    // Hitung Snapshot Komisi Marketplace (Persentase Efektif Toko atau Global Platform)
+                    $storeModel = $storeItems->first()?->product?->store ?? Store::find($storeId);
+                    $commissionPercent = $storeModel ? $storeModel->effective_commission_percent : (float) PlatformSetting::get('commission_percent', 5.0);
+                    $commissionAmount = round($storeSubtotal * ($commissionPercent / 100), 2);
+                    $sellerNet = round($storeSubtotal - $commissionAmount, 2);
+
                     // Generate Invoice Number Unik (contoh: INV/20261124/8K2LM1)
                     $invoiceNumber = 'INV/' . date('Ymd') . '/' . strtoupper(Str::random(6));
 
                     $recipientAddressText = "{$address->recipient_name} ({$address->phone_number})\n{$address->full_address}, {$address->city}, {$address->province} {$address->postal_code}";
 
-                    // Buat Record Order
+                    // Buat Record Order dengan Snapshot Komisi
                     $order = Order::create([
                         'invoice_number' => $invoiceNumber,
                         'user_id' => $user->id,
@@ -277,6 +295,9 @@ class CheckoutController extends Controller
                         'shipping_cost' => $shippingCostPerStore,
                         'discount_amount' => $storeDiscount,
                         'final_amount' => $storeFinal,
+                        'commission_percent' => $commissionPercent,
+                        'commission_amount' => $commissionAmount,
+                        'seller_net' => $sellerNet,
                         'status' => 'pending',
                         'shipping_address' => $recipientAddressText,
                         'notes' => $request->input('notes'),

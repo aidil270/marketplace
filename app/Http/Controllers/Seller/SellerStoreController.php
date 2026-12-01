@@ -3,8 +3,12 @@
 namespace App\Http\Controllers\Seller;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
+use App\Notifications\NewStorePendingNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -15,7 +19,9 @@ class SellerStoreController extends Controller
      */
     public function edit(): View
     {
-        $store = auth()->user()->store;
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
+        $store = $user->store;
 
         return view('seller.store.edit', compact('store'));
     }
@@ -25,7 +31,9 @@ class SellerStoreController extends Controller
      */
     public function update(Request $request): RedirectResponse
     {
-        $store = auth()->user()->store;
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
+        $store = $user->store;
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:100', Rule::unique('stores', 'name')->ignore($store->id)],
@@ -65,5 +73,37 @@ class SellerStoreController extends Controller
 
         return redirect()->route('seller.store.edit')
             ->with('success', 'Informasi profil toko Anda berhasil diperbarui!');
+    }
+
+    /**
+     * Mengajukan ulang verifikasi toko setelah ditolak oleh admin.
+     */
+    public function reapply(Request $request): RedirectResponse
+    {
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
+        $store = $user->store;
+
+        if (! $store || $store->verification_status !== 'rejected') {
+            return redirect()->back()->with('error', 'Toko tidak dalam status ditolak untuk pengajuan ulang verifikasi.');
+        }
+
+        $store->update([
+            'verification_status' => 'pending',
+            'rejection_reason' => null,
+            'verified_at' => null,
+            'verified_by' => null,
+        ]);
+
+        try {
+            $activeAdmins = User::whereHas('role', fn ($q) => $q->where('name', 'admin'))->where('is_active', true)->get();
+            foreach ($activeAdmins as $admin) {
+                $admin->notify(new NewStorePendingNotification($store, true));
+            }
+        } catch (\Throwable $e) {
+            Log::error('Gagal mengirim notifikasi pengajuan ulang toko ke admin: ' . $e->getMessage());
+        }
+
+        return redirect()->back()->with('success', 'Permohonan verifikasi toko Anda telah berhasil diajukan ulang. Mohon tunggu persetujuan administrator.');
     }
 }

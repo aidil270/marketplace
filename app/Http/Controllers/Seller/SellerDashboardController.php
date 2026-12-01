@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Seller;
 
 use App\Http\Controllers\Controller;
 use App\Models\Review;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 
 class SellerDashboardController extends Controller
@@ -13,14 +14,20 @@ class SellerDashboardController extends Controller
      */
     public function index(): View
     {
-        $store = auth()->user()->store;
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
+        $store = $user->store;
 
-        // 1. Metrik Ringkasan
+        // 1. Metrik Ringkasan Finansial & Operasional
         $processingOrdersCount = $store->orders()->where('status', 'processing')->count();
         $shippedOrdersCount = $store->orders()->where('status', 'shipped')->count();
-        $totalRevenue = (float) $store->orders()
-            ->whereIn('status', ['processing', 'shipped', 'completed'])
-            ->sum('final_amount');
+        $validOrdersQuery = $store->orders()->whereIn('status', ['processing', 'shipped', 'completed']);
+
+        $totalRevenue = (float) $validOrdersQuery->sum('final_amount');
+        $grossRevenue = (float) $validOrdersQuery->sum('total_amount');
+        $totalCommission = (float) $validOrdersQuery->sum('commission_amount');
+        $netIncome = (float) $validOrdersQuery->sum('seller_net');
+
         $activeProductsCount = $store->products()->where('is_active', true)->count();
 
         // Rating rata-rata toko
@@ -85,6 +92,9 @@ class SellerDashboardController extends Controller
             'processingOrdersCount',
             'shippedOrdersCount',
             'totalRevenue',
+            'grossRevenue',
+            'totalCommission',
+            'netIncome',
             'activeProductsCount',
             'reviewsCount',
             'averageRating',

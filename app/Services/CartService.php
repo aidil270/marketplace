@@ -42,8 +42,8 @@ class CartService
 
         $product = Product::with('store')->findOrFail($productId);
 
-        if (! $product->is_active || ! $product->store || ! $product->store->is_active) {
-            throw new Exception('Produk atau toko saat ini tidak aktif.');
+        if (! $product->is_active || ! $product->store || ! $product->store->is_active || $product->store->verification_status !== 'approved') {
+            throw new Exception('Produk atau toko saat ini tidak aktif atau belum diverifikasi.');
         }
 
         $variant = null;

@@ -88,6 +88,21 @@ class User extends Authenticatable
         return $this->hasMany(Review::class);
     }
 
+    public function complaints(): HasMany
+    {
+        return $this->hasMany(Complaint::class, 'buyer_id');
+    }
+
+    public function buyerConversations(): HasMany
+    {
+        return $this->hasMany(Conversation::class, 'buyer_id');
+    }
+
+    public function sentMessages(): HasMany
+    {
+        return $this->hasMany(Message::class, 'sender_id');
+    }
+
     public function isAdmin(): bool
     {
         return $this->role?->slug === 'admin';

@@ -14,7 +14,7 @@
         <!-- Scripts & Styles -->
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
-    <body class="font-sans antialiased bg-surface text-stone-800" x-data="{ sidebarOpen: false }">
+    <body class="font-sans antialiased bg-slate-50 text-slate-800" x-data="{ sidebarOpen: false }">
         <div class="min-h-screen flex flex-col md:flex-row">
             <!-- Sidebar Desktop & Mobile Off-canvas -->
             <aside 
@@ -39,7 +39,7 @@
 
                 <!-- Info Admin -->
                 <div class="p-4 mx-3 my-3 bg-slate-800/80 rounded-xl flex items-center gap-3 border border-slate-700/60">
-                    <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-blue-600 to-indigo-700 text-white font-black text-base flex items-center justify-center shrink-0 shadow">
+                    <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-secondary to-primary text-white font-black text-base flex items-center justify-center shrink-0 shadow">
                         {{ strtoupper(substr(auth()->user()->name ?? 'A', 0, 1)) }}
                     </div>
                     <div class="truncate">
@@ -54,30 +54,60 @@
                 <nav class="flex-1 px-3 py-2 space-y-1 text-xs font-semibold overflow-y-auto">
                     <!-- Dashboard -->
                     <a href="{{ route('admin.dashboard') }}" 
-                        class="flex items-center gap-3 px-3 py-2.5 rounded-xl transition {{ request()->routeIs('admin.dashboard') ? 'bg-primary text-white shadow' : 'text-slate-300 hover:bg-slate-800 hover:text-white' }}">
+                        class="flex items-center gap-3 px-3 py-2.5 rounded-xl transition {{ request()->routeIs('admin.dashboard') ? 'bg-primary text-white shadow-sm' : 'text-slate-300 hover:bg-slate-800 hover:text-white' }}">
                         <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
                         <span>Dashboard Admin</span>
                     </a>
 
                     <!-- Kelola Pengguna -->
                     <a href="{{ route('admin.users.index') }}" 
-                        class="flex items-center gap-3 px-3 py-2.5 rounded-xl transition {{ request()->routeIs('admin.users.*') ? 'bg-primary text-white shadow' : 'text-slate-300 hover:bg-slate-800 hover:text-white' }}">
+                        class="flex items-center gap-3 px-3 py-2.5 rounded-xl transition {{ request()->routeIs('admin.users.*') ? 'bg-primary text-white shadow-sm' : 'text-slate-300 hover:bg-slate-800 hover:text-white' }}">
                         <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
                         <span>Kelola Pengguna</span>
                     </a>
 
                     <!-- Kelola Toko -->
                     <a href="{{ route('admin.stores.index') }}" 
-                        class="flex items-center gap-3 px-3 py-2.5 rounded-xl transition {{ request()->routeIs('admin.stores.*') ? 'bg-primary text-white shadow' : 'text-slate-300 hover:bg-slate-800 hover:text-white' }}">
+                        class="flex items-center gap-3 px-3 py-2.5 rounded-xl transition {{ request()->routeIs('admin.stores.*') ? 'bg-primary text-white shadow-sm' : 'text-slate-300 hover:bg-slate-800 hover:text-white' }}">
                         <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
                         <span>Kelola Toko</span>
+                    </a>
+
+                    <!-- Komisi Platform -->
+                    <a href="{{ route('admin.commissions.index') }}" 
+                        class="flex items-center gap-3 px-3 py-2.5 rounded-xl transition {{ request()->routeIs('admin.commissions.*') ? 'bg-primary text-white shadow-sm' : 'text-slate-300 hover:bg-slate-800 hover:text-white' }}">
+                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        <span>Komisi Platform</span>
+                    </a>
+
+                    <!-- Mediasi Komplain & Sengketa -->
+                    <a href="{{ route('admin.complaints.index') }}" 
+                        class="flex items-center justify-between px-3 py-2.5 rounded-xl transition {{ request()->routeIs('admin.complaints.*') ? 'bg-primary text-white shadow-sm' : 'text-slate-300 hover:bg-slate-800 hover:text-white' }}">
+                        <div class="flex items-center gap-3">
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 6l3 1m0 0l-3 9a5.002 5.002 0 006.001 0M6 7l3 9M6 7l6-2m6 2l3-1m-3 1l-3 9a5.002 5.002 0 006.001 0M18 7l3 9m-3-9l-6-2m0-2v2m0 16V5m0 16H9m3 0h3"/></svg>
+                            <span>Komplain & Sengketa</span>
+                        </div>
+                    </a>
+
+                    <!-- Notifikasi -->
+                    <a href="{{ route('notifications.index') }}" 
+                        class="flex items-center justify-between px-3 py-2.5 rounded-xl transition {{ request()->routeIs('notifications.*') ? 'bg-primary text-white shadow-sm' : 'text-slate-300 hover:bg-slate-800 hover:text-white' }}">
+                        <div class="flex items-center gap-3">
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
+                            <span>Notifikasi</span>
+                        </div>
+                        @if (($unreadNotificationsCount ?? 0) > 0)
+                            <span class="bg-tertiary text-slate-900 text-[10px] font-black rounded-full h-4 min-w-[1rem] px-1 flex items-center justify-center">
+                                {{ $unreadNotificationsCount }}
+                            </span>
+                        @endif
                     </a>
 
                     <div class="pt-4 mt-4 border-t border-slate-800"></div>
 
                     <!-- Kembali ke TokoKu (Marketplace) -->
                     <a href="{{ route('home') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-slate-400 hover:bg-slate-800 hover:text-white transition">
-                        <svg class="w-4 h-4 shrink-0 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
+                        <svg class="w-4 h-4 shrink-0 text-secondary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
                         <span>Kembali ke TokoKu</span>
                     </a>
                 </nav>
@@ -110,18 +140,21 @@
             <!-- Main Content Area -->
             <div class="flex-1 flex flex-col min-w-0 overflow-hidden">
                 <!-- Top Navbar Admin -->
-                <header class="h-16 bg-white border-b border-gray-200 flex items-center justify-between px-4 sm:px-8 shadow-sm">
+                <header class="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-4 sm:px-8 shadow-xs">
                     <div class="flex items-center gap-3">
-                        <button @click="sidebarOpen = !sidebarOpen" class="md:hidden p-2 rounded-lg text-gray-600 hover:bg-gray-100">
+                        <button @click="sidebarOpen = !sidebarOpen" class="md:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100">
                             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
                         </button>
-                        <h1 class="text-base sm:text-lg font-black text-gray-900 truncate">
+                        <h1 class="text-base sm:text-lg font-black text-slate-900 font-heading truncate">
                             {{ $header ?? 'Panel Administrator' }}
                         </h1>
                     </div>
 
                     <div class="flex items-center gap-3">
-                        <span class="text-xs text-gray-400 font-mono hidden md:inline">
+                        <!-- Dropdown Notifikasi Admin -->
+                        <x-notification-dropdown align="right" buttonClass="relative p-2 text-slate-600 hover:text-primary hover:bg-slate-100 transition rounded-xl border border-slate-200" iconColor="currentColor" />
+
+                        <span class="text-xs text-slate-400 font-mono hidden md:inline">
                             {{ now()->translatedFormat('l, d F Y') }}
                         </span>
                     </div>
@@ -133,5 +166,6 @@
                 </main>
             </div>
         </div>
+        @stack('scripts')
     </body>
 </html>

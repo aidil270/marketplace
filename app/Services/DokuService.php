@@ -7,8 +7,12 @@ use App\Models\OrderItem;
 use App\Models\PaymentGroup;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Notifications\NewOrderSellerNotification;
+use App\Notifications\OrderCancelledNotification;
+use App\Notifications\PaymentSuccessNotification;
 use Carbon\Carbon;
 use Exception;
+use Throwable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -121,17 +125,20 @@ class DokuService
                 'Request-Id' => $requestId,
                 'Request-Timestamp' => $timestamp,
                 'Signature' => $signature,
-                'Content-Type' => 'application/json',
-            ])->timeout(15)->post($this->baseUrl . $requestTarget, $payload);
+            ])->withBody($jsonBody, 'application/json')
+                ->timeout(15)
+                ->send('POST', $this->baseUrl . $requestTarget);
 
             $responseData = $response->json();
 
             if ($response->successful()) {
-                $paymentUrl = $responseData['payment']['url'] 
-                    ?? $responseData['response']['payment_url'] 
+                $paymentUrl = $responseData['response']['payment']['url']
+                    ?? $responseData['payment']['url']
+                    ?? $responseData['response']['payment_url']
                     ?? null;
-                $referenceNumber = $responseData['order']['invoice_number'] 
-                    ?? $responseData['response']['reference_number'] 
+                $referenceNumber = $responseData['response']['order']['invoice_number']
+                    ?? $responseData['order']['invoice_number']
+                    ?? $responseData['response']['reference_number']
                     ?? $paymentGroup->invoice_number;
 
                 // Simpan URL dan referensi ke payment group
@@ -371,6 +378,26 @@ class DokuService
                     }
                 }
             }
+
+            DB::afterCommit(function () use ($orders, $lockedGroup) {
+                try {
+                    $buyer = $lockedGroup->user;
+                    if ($buyer) {
+                        foreach ($orders as $order) {
+                            $buyer->notify(new PaymentSuccessNotification($order));
+                        }
+                    }
+
+                    foreach ($orders as $order) {
+                        $sellerUser = $order->store?->user;
+                        if ($sellerUser) {
+                            $sellerUser->notify(new NewOrderSellerNotification($order));
+                        }
+                    }
+                } catch (Throwable $e) {
+                    Log::error('Gagal mengirim notifikasi pembayaran sukses: ' . $e->getMessage());
+                }
+            });
         });
     }
 
@@ -408,6 +435,22 @@ class DokuService
                     }
                 }
             }
+
+            DB::afterCommit(function () use ($orders, $lockedGroup, $status) {
+                try {
+                    $buyer = $lockedGroup->user;
+                    if ($buyer) {
+                        $reason = ($status === 'expired')
+                            ? 'Batas waktu pembayaran telah habis (kedaluwarsa).'
+                            : 'Pembayaran gagal diverifikasi oleh gateway.';
+                        foreach ($orders as $order) {
+                            $buyer->notify(new OrderCancelledNotification($order, $reason));
+                        }
+                    }
+                } catch (Throwable $e) {
+                    Log::error('Gagal mengirim notifikasi pembatalan/expired: ' . $e->getMessage());
+                }
+            });
         });
     }
 }

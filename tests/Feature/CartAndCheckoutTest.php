@@ -52,6 +52,8 @@ class CartAndCheckoutTest extends TestCase
             'slug' => 'toko-uji-coba',
             'city' => 'Jakarta Pusat',
             'is_active' => true,
+            'verification_status' => 'approved',
+            'verified_at' => now(),
         ]);
 
         $category = Category::create([

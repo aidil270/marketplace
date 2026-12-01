@@ -25,6 +25,27 @@ class StoreFactory extends Factory
             'city' => fake()->city(),
             'address' => fake()->address(),
             'is_active' => true,
+            'verification_status' => 'approved',
+            'verified_at' => now(),
         ];
+    }
+
+    public function pending(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'verification_status' => 'pending',
+            'verified_at' => null,
+            'verified_by' => null,
+            'rejection_reason' => null,
+        ]);
+    }
+
+    public function rejected(?string $reason = 'Dokumen atau data toko tidak lengkap.'): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'verification_status' => 'rejected',
+            'verified_at' => now(),
+            'rejection_reason' => $reason,
+        ]);
     }
 }

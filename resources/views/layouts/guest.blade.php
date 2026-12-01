@@ -14,14 +14,14 @@
         <!-- Scripts -->
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
-    <body class="font-sans text-stone-900 antialiased bg-surface">
+    <body class="font-sans text-slate-900 antialiased bg-slate-50">
         <!-- Top Simple Header -->
-        <div class="bg-gradient-to-r from-secondary to-primary py-4 px-6 shadow-sm">
+        <div class="bg-primary py-4 px-6 border-b border-blue-900/30 shadow-sm">
             <div class="max-w-7xl mx-auto flex items-center justify-between">
                 <a href="/" class="flex items-center">
                     <x-application-logo />
                 </a>
-                <a href="/" class="text-white text-xs hover:text-emerald-200 transition font-medium flex items-center gap-1">
+                <a href="/" class="text-white/80 text-xs hover:text-white transition font-medium flex items-center gap-1">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
                     Kembali ke Beranda
                 </a>
@@ -29,12 +29,12 @@
         </div>
 
         <div class="min-h-[calc(100vh-140px)] flex flex-col sm:justify-center items-center py-10 px-4">
-            <div class="w-full sm:max-w-md bg-white shadow-lg rounded-2xl p-8 border border-gray-100">
+            <div class="w-full sm:max-w-md bg-white shadow-md rounded-2xl p-8 border border-slate-200">
                 {{ $slot }}
             </div>
         </div>
 
-        <footer class="text-center py-4 text-xs text-gray-500 border-t border-gray-200 bg-white">
+        <footer class="text-center py-4 text-xs text-slate-500 border-t border-slate-200 bg-white">
             &copy; {{ date('Y') }} {{ config('app.name', 'TokoKu') }}. Hak Cipta Dilindungi Undang-Undang.
         </footer>
     </body>

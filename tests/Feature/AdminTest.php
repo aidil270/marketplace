@@ -52,6 +52,8 @@ class AdminTest extends TestCase
             'city' => 'Jakarta Selatan',
             'phone' => '081234567890',
             'is_active' => true,
+            'verification_status' => 'approved',
+            'verified_at' => now(),
         ]);
 
         $this->buyer = User::factory()->create([
