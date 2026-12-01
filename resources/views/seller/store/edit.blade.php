@@ -147,5 +147,203 @@
                 </div>
             </form>
         </div>
+
+        <!-- Pengaturan Pengantaran Langsung oleh Penjual -->
+        <div
+            class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden"
+            x-data="{
+                enabled: {{ old('seller_delivery_enabled', $store->seller_delivery_enabled) ? 'true' : 'false' }},
+                submitting: false
+            }"
+        >
+            <div class="px-6 py-5 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex items-start gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0M3 13l2-5h8l2 5m-12 0h14m-2 0l2-3h3l1 3" />
+                        </svg>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-extrabold text-gray-900">Pengaturan Pengantaran Langsung</h3>
+                        <p class="text-xs text-gray-500 mt-0.5">
+                            Izinkan pembeli di wilayah tertentu memilih metode "Diantar Langsung oleh Penjual" tanpa ekspedisi.
+                        </p>
+                    </div>
+                </div>
+                <span
+                    class="px-2.5 py-1 rounded-full text-[11px] font-bold self-start sm:self-auto"
+                    :class="enabled ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-gray-100 text-gray-600 border border-gray-200'"
+                    x-text="enabled ? 'Aktif' : 'Nonaktif'"
+                ></span>
+            </div>
+
+            <form method="POST" action="{{ route('seller.store.delivery.update') }}" @submit="submitting = true" class="p-6 sm:p-8 space-y-5">
+                @csrf
+                @method('PUT')
+
+                <!-- Toggle Aktifkan -->
+                <div class="flex items-center justify-between p-4 rounded-xl bg-slate-50 border border-slate-200">
+                    <div>
+                        <label for="seller_delivery_enabled" class="text-xs font-bold text-slate-900 block">
+                            Aktifkan Pengantaran Langsung oleh Penjual
+                        </label>
+                        <p class="text-[11px] text-slate-500 mt-0.5">
+                            Hanya tersedia bagi pembeli apabila toko berstatus aktif dan telah terverifikasi.
+                        </p>
+                    </div>
+                    <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                        <input type="hidden" name="seller_delivery_enabled" value="0">
+                        <input
+                            id="seller_delivery_enabled"
+                            type="checkbox"
+                            name="seller_delivery_enabled"
+                            value="1"
+                            x-model="enabled"
+                            class="sr-only peer"
+                        >
+                        <div class="w-11 h-6 bg-slate-300 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-primary/30 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                    </label>
+                </div>
+
+                <div x-show="enabled" x-transition class="space-y-5">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                        <!-- Biaya Pengantaran -->
+                        <div>
+                            <label for="seller_delivery_fee" class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
+                                Biaya Pengantaran (Rp) <span class="text-red-500">*</span>
+                            </label>
+                            <div class="relative">
+                                <span class="absolute left-3 top-2.5 text-xs font-bold text-gray-400">Rp</span>
+                                <input
+                                    type="number"
+                                    name="seller_delivery_fee"
+                                    id="seller_delivery_fee"
+                                    min="0"
+                                    step="1"
+                                    value="{{ old('seller_delivery_fee', (int) ($store->seller_delivery_fee ?? 0)) }}"
+                                    :required="enabled"
+                                    class="w-full text-sm border-gray-300 rounded-xl pl-9 focus:ring-primary focus:border-primary shadow-sm"
+                                />
+                            </div>
+                            <p class="mt-1 text-[11px] text-gray-400">Isi 0 apabila ingin memberikan pengantaran gratis.</p>
+                            @error('seller_delivery_fee')
+                                <p class="mt-1 text-[11px] font-medium text-red-600">{{ $message }}</p>
+                            @enderror
+                        </div>
+
+                        <!-- Estimasi Waktu Pengantaran -->
+                        <div>
+                            <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
+                                Estimasi Waktu Pengantaran <span class="text-red-500">*</span>
+                            </label>
+                            <div class="grid grid-cols-3 gap-2">
+                                <div>
+                                    <input
+                                        type="number"
+                                        name="seller_delivery_estimate_min"
+                                        id="seller_delivery_estimate_min"
+                                        min="1"
+                                        max="720"
+                                        placeholder="Min"
+                                        value="{{ old('seller_delivery_estimate_min', $store->seller_delivery_estimate_min ?? 1) }}"
+                                        :required="enabled"
+                                        class="w-full text-sm border-gray-300 rounded-xl focus:ring-primary focus:border-primary shadow-sm"
+                                    />
+                                </div>
+                                <div>
+                                    <input
+                                        type="number"
+                                        name="seller_delivery_estimate_max"
+                                        id="seller_delivery_estimate_max"
+                                        min="1"
+                                        max="720"
+                                        placeholder="Maks"
+                                        value="{{ old('seller_delivery_estimate_max', $store->seller_delivery_estimate_max ?? 3) }}"
+                                        :required="enabled"
+                                        class="w-full text-sm border-gray-300 rounded-xl focus:ring-primary focus:border-primary shadow-sm"
+                                    />
+                                </div>
+                                <div>
+                                    <select
+                                        name="seller_delivery_estimate_unit"
+                                        id="seller_delivery_estimate_unit"
+                                        class="w-full text-sm border-gray-300 rounded-xl focus:ring-primary focus:border-primary shadow-sm"
+                                    >
+                                        <option value="jam" {{ old('seller_delivery_estimate_unit', $store->seller_delivery_estimate_unit ?? 'jam') === 'jam' ? 'selected' : '' }}>Jam</option>
+                                        <option value="hari" {{ old('seller_delivery_estimate_unit', $store->seller_delivery_estimate_unit) === 'hari' ? 'selected' : '' }}>Hari</option>
+                                    </select>
+                                </div>
+                            </div>
+                            @error('seller_delivery_estimate_min')
+                                <p class="mt-1 text-[11px] font-medium text-red-600">{{ $message }}</p>
+                            @enderror
+                            @error('seller_delivery_estimate_max')
+                                <p class="mt-1 text-[11px] font-medium text-red-600">{{ $message }}</p>
+                            @enderror
+                        </div>
+                    </div>
+
+                    <!-- Wilayah Pengantaran -->
+                    <div>
+                        <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
+                            Wilayah Pengantaran yang Dilayani (Kota/Kabupaten) <span class="text-red-500">*</span>
+                        </label>
+                        <p class="text-[11px] text-gray-400 mb-2">
+                            Pilih satu atau lebih kota/kabupaten tujuan alamat pembeli yang dapat Anda antar langsung.
+                        </p>
+                        @php
+                            $selectedAreas = collect(old('seller_delivery_areas', $store->seller_delivery_areas ?? []))
+                                ->map(fn ($a) => mb_strtolower(trim((string) $a)))
+                                ->all();
+                        @endphp
+                        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 max-h-52 overflow-y-auto p-3 rounded-xl border border-gray-200 bg-gray-50">
+                            @foreach ($availableAreas as $area)
+                                <label class="flex items-center gap-2 text-xs text-gray-700 bg-white px-2.5 py-2 rounded-lg border border-gray-200 cursor-pointer hover:border-primary/50 transition">
+                                    <input
+                                        type="checkbox"
+                                        name="seller_delivery_areas[]"
+                                        value="{{ $area }}"
+                                        {{ in_array(mb_strtolower($area), $selectedAreas, true) ? 'checked' : '' }}
+                                        class="rounded border-gray-300 text-primary focus:ring-primary"
+                                    >
+                                    <span class="truncate">{{ $area }}</span>
+                                </label>
+                            @endforeach
+                        </div>
+                        @error('seller_delivery_areas')
+                            <p class="mt-1 text-[11px] font-medium text-red-600">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    <!-- Catatan Pengantaran -->
+                    <div>
+                        <label for="seller_delivery_note" class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
+                            Catatan Pengantaran untuk Pembeli (Opsional)
+                        </label>
+                        <textarea
+                            name="seller_delivery_note"
+                            id="seller_delivery_note"
+                            rows="2"
+                            placeholder="Contoh: Pesanan sebelum pukul 15.00 WIB diantar di hari yang sama."
+                            class="w-full text-sm border-gray-300 rounded-xl focus:ring-primary focus:border-primary shadow-sm"
+                        >{{ old('seller_delivery_note', $store->seller_delivery_note) }}</textarea>
+                        @error('seller_delivery_note')
+                            <p class="mt-1 text-[11px] font-medium text-red-600">{{ $message }}</p>
+                        @enderror
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-end pt-4 border-t border-gray-100">
+                    <button
+                        type="submit"
+                        :disabled="submitting"
+                        class="min-h-[42px] px-6 py-2.5 rounded-xl bg-primary hover:bg-primary/90 disabled:opacity-60 text-white text-xs font-bold shadow-sm transition flex items-center gap-2"
+                    >
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                        <span x-text="submitting ? 'Menyimpan...' : 'Simpan Pengaturan Pengantaran'"></span>
+                    </button>
+                </div>
+            </form>
+        </div>
     </div>
 </x-seller-layout>

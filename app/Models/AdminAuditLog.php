@@ -10,6 +10,7 @@ class AdminAuditLog extends Model
     protected $fillable = [
         'admin_id',
         'target_user_id',
+        'target_store_id',
         'action',
         'status',
         'notes',
@@ -23,5 +24,10 @@ class AdminAuditLog extends Model
     public function targetUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'target_user_id')->withTrashed();
+    }
+
+    public function targetStore(): BelongsTo
+    {
+        return $this->belongsTo(Store::class, 'target_store_id')->withTrashed();
     }
 }

@@ -19,6 +19,12 @@ class EnsureUserIsSeller
             return redirect()->guest(route('login'));
         }
 
+        // Jika toko telah dihapus (soft delete) oleh administrator
+        if (! $user->store && $user->store()->withTrashed()->whereNotNull('deleted_at')->exists()) {
+            return redirect()->route('home')
+                ->with('error', 'Toko Anda telah dihapus oleh administrator dan tidak dapat dikelola.');
+        }
+
         // Jika belum memiliki toko atau belum berstatus seller
         if (! $user->isSeller() || ! $user->store) {
             return redirect()->route('seller.register')

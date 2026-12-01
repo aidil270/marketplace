@@ -1,5 +1,30 @@
 <x-app-layout>
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6" x-data="{ submitting: false, addNewAddress: false }">
+    @php
+        $defaultCourierCode = config('shipping.default_courier', 'jnt');
+        $courierCosts = collect($couriers)->mapWithKeys(fn ($c, $k) => [$k => (float) ($c['cost'] ?? 0)])->all();
+        $storeShippingConfig = $itemsByStore->mapWithKeys(function ($storeItems, $storeId) use ($defaultCourierCode) {
+            $st = $storeItems->first()->product->store;
+            return [
+                (string) $storeId => [
+                    'defaultMethod' => $defaultCourierCode,
+                    'sellerDeliveryEnabled' => $st ? $st->supportsSellerDelivery() : false,
+                    'sellerDeliveryFee' => $st ? (float) ($st->seller_delivery_fee ?? 0) : 0,
+                    'sellerDeliveryAreas' => $st ? array_map(fn ($a) => mb_strtolower(trim((string) $a)), $st->seller_delivery_areas ?? []) : [],
+                ],
+            ];
+        })->all();
+    @endphp
+    <div
+        class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 sm:pb-6 space-y-6"
+        x-data="checkoutPage({
+            subtotal: {{ (float) $subtotal }},
+            discount: {{ (float) $discountAmount }},
+            selectedCity: {{ Js::from(mb_strtolower(trim((string) ($selectedAddress->city ?? '')))) }},
+            courierCosts: {{ Js::from($courierCosts) }},
+            defaultCourier: {{ Js::from($defaultCourierCode) }},
+            stores: {{ Js::from($storeShippingConfig) }}
+        })"
+    >
         <!-- Header -->
         <div class="flex items-center justify-between border-b border-slate-200 pb-4">
             <div class="flex items-center gap-2.5">
@@ -42,6 +67,7 @@
                                             type="radio"
                                             name="address_id"
                                             value="{{ $addr->id }}"
+                                            @change="setCity({{ Js::from(mb_strtolower(trim((string) $addr->city))) }})"
                                             {{ $selectedAddress && $selectedAddress->id === $addr->id ? 'checked' : '' }}
                                             class="mt-1 text-primary focus:ring-secondary border-slate-300 h-4 w-4"
                                         >
@@ -84,7 +110,9 @@
                             </div>
                             <div>
                                 <label class="font-bold text-slate-700 block mb-1">Kota / Kabupaten</label>
-                                <input type="text" name="city" placeholder="Contoh: Jakarta Selatan" value="{{ old('city') }}" class="w-full text-xs rounded-xl border-slate-300 focus:border-secondary focus:ring focus:ring-secondary/20 py-2 px-3">
+                                <input type="text" name="city" placeholder="Contoh: Jakarta Selatan" value="{{ old('city') }}"
+                                    @input="if (addNewAddress || {{ $addresses->isEmpty() ? 'true' : 'false' }}) setCity($event.target.value.toLowerCase().trim())"
+                                    class="w-full text-xs rounded-xl border-slate-300 focus:border-secondary focus:ring focus:ring-secondary/20 py-2 px-3">
                             </div>
                             <div>
                                 <label class="font-bold text-slate-700 block mb-1">Kode Pos</label>
@@ -146,21 +174,93 @@
                                     </div>
                                 @endforeach
 
-                                <!-- Pilihan Kurir Pengiriman Toko Ini -->
-                                <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 mt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
-                                    <div class="flex items-center gap-2 flex-wrap">
-                                        <span class="font-bold text-slate-800">Opsi Pengiriman:</span>
-                                        <select name="courier" class="text-xs rounded-xl border-slate-300 focus:ring-secondary focus:border-secondary py-1.5 px-3 bg-white">
-                                            @foreach ($couriers as $key => $c)
-                                                <option value="{{ $key }}" {{ request('courier', config('shipping.default_courier')) === $key ? 'selected' : '' }}>
-                                                    {{ $c['name'] }} ({{ $c['service'] }}) - Rp {{ number_format($c['cost'], 0, ',', '.') }} [{{ $c['etd'] }}]
-                                                </option>
-                                            @endforeach
-                                        </select>
+                                <!-- Pilihan Metode Pengiriman Toko Ini -->
+                                <div class="bg-slate-50 rounded-xl p-4 border border-slate-200 mt-3 space-y-3 text-xs">
+                                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                        <span class="font-bold text-slate-800">Pilih Metode Pengiriman Toko Ini:</span>
+                                        <span class="text-xs font-extrabold text-primary tabular-price">
+                                            Ongkir: <span x-text="formatRupiah(getStoreShippingCost('{{ $storeId }}'))"></span>
+                                        </span>
                                     </div>
-                                    <span class="text-xs font-extrabold text-primary tabular-price">
-                                        Ongkir: Rp {{ number_format($shippingCostPerStore, 0, ',', '.') }}
-                                    </span>
+
+                                    <!-- Kurir Ekspedisi Reguler -->
+                                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                        @foreach ($couriers as $key => $c)
+                                            <label
+                                                class="flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer transition bg-white"
+                                                :class="selectedMethods['{{ $storeId }}'] === '{{ $key }}' ? 'border-primary ring-2 ring-primary/15 bg-blue-50/30' : 'border-slate-200 hover:border-slate-300'"
+                                            >
+                                                <input
+                                                    type="radio"
+                                                    name="shipping_options[{{ $storeId }}]"
+                                                    value="{{ $key }}"
+                                                    x-model="selectedMethods['{{ $storeId }}']"
+                                                    class="mt-0.5 text-primary focus:ring-primary border-slate-300"
+                                                >
+                                                <div class="min-w-0 flex-1">
+                                                    <div class="font-bold text-slate-900">{{ $c['name'] }}</div>
+                                                    <div class="text-[11px] text-slate-500">{{ $c['service'] }} &bull; {{ $c['etd'] }}</div>
+                                                    <div class="font-extrabold text-primary mt-1 tabular-price">Rp {{ number_format($c['cost'], 0, ',', '.') }}</div>
+                                                </div>
+                                            </label>
+                                        @endforeach
+                                    </div>
+
+                                    <!-- Diantar Langsung oleh Penjual (Hanya jika toko mengaktifkan dan aktif/terverifikasi) -->
+                                    @if ($store && $store->supportsSellerDelivery())
+                                        <div class="pt-1">
+                                            <label
+                                                class="block p-3.5 rounded-xl border transition"
+                                                :class="isSellerDeliveryEligible('{{ $storeId }}')
+                                                    ? (selectedMethods['{{ $storeId }}'] === 'seller_delivery' ? 'border-emerald-600 bg-emerald-50/40 ring-2 ring-emerald-500/20 cursor-pointer' : 'border-slate-200 bg-white hover:border-emerald-300 cursor-pointer')
+                                                    : 'border-slate-200 bg-slate-100/80 opacity-75 cursor-not-allowed'"
+                                            >
+                                                <div class="flex items-start gap-3">
+                                                    <input
+                                                        type="radio"
+                                                        name="shipping_options[{{ $storeId }}]"
+                                                        value="seller_delivery"
+                                                        x-model="selectedMethods['{{ $storeId }}']"
+                                                        :disabled="!isSellerDeliveryEligible('{{ $storeId }}')"
+                                                        class="mt-1 text-emerald-600 focus:ring-emerald-500 border-slate-300 disabled:opacity-50"
+                                                    >
+                                                    <div class="flex-1 min-w-0 space-y-1">
+                                                        <div class="flex flex-wrap items-center justify-between gap-2">
+                                                            <div class="flex items-center gap-2">
+                                                                <span class="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                                                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0M3 13l2-5h8l2 5m-12 0h14m-2 0l2-3h3l1 3" />
+                                                                    </svg>
+                                                                </span>
+                                                                <span class="font-extrabold text-slate-900">Diantar Langsung oleh Penjual</span>
+                                                            </div>
+                                                            <span class="font-extrabold text-emerald-700 tabular-price">
+                                                                {{ (float) $store->seller_delivery_fee <= 0 ? 'Gratis (Rp 0)' : 'Rp ' . number_format((float) $store->seller_delivery_fee, 0, ',', '.') }}
+                                                            </span>
+                                                        </div>
+                                                        <p class="text-[11px] text-slate-600 leading-relaxed">
+                                                            Pesanan Anda akan diantar langsung oleh penjual ke alamat pengiriman tanpa menggunakan jasa ekspedisi.
+                                                        </p>
+                                                        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+                                                            @if ($store->seller_delivery_estimate_label)
+                                                                <span>Estimasi: <strong class="text-slate-700">{{ $store->seller_delivery_estimate_label }}</strong></span>
+                                                            @endif
+                                                            @if ($store->seller_delivery_note)
+                                                                <span>Catatan penjual: <strong class="text-slate-700">{{ $store->seller_delivery_note }}</strong></span>
+                                                            @endif
+                                                        </div>
+                                                        <p
+                                                            x-show="!isSellerDeliveryEligible('{{ $storeId }}')"
+                                                            x-cloak
+                                                            class="text-[11px] font-bold text-rose-600 pt-0.5"
+                                                        >
+                                                            Alamat Anda berada di luar wilayah pengantaran langsung toko ini.
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                            </label>
+                                        </div>
+                                    @endif
                                 </div>
                             </div>
                         </div>
@@ -255,7 +355,7 @@
                         </div>
                         <div class="flex justify-between">
                             <span>Total Ongkos Kirim ({{ $itemsByStore->count() }} toko)</span>
-                            <span class="font-semibold text-slate-900 tabular-price">Rp {{ number_format($totalShippingCost, 0, ',', '.') }}</span>
+                            <span class="font-semibold text-slate-900 tabular-price" x-text="formatRupiah(totalShippingCost())">Rp {{ number_format($totalShippingCost, 0, ',', '.') }}</span>
                         </div>
                         @if ($discountAmount > 0)
                             <div class="flex justify-between text-secondary font-bold">
@@ -267,7 +367,7 @@
 
                     <div class="flex items-baseline justify-between pt-1">
                         <span class="text-xs font-bold text-slate-800">Total Pembayaran:</span>
-                        <span class="text-xl font-extrabold text-primary font-heading tabular-price">
+                        <span class="text-xl font-extrabold text-primary font-heading tabular-price" x-text="formatRupiah(grandTotal())">
                             Rp {{ number_format($finalAmount, 0, ',', '.') }}
                         </span>
                     </div>
@@ -307,6 +407,63 @@
         </form>
 
         <script>
+            function checkoutPage(config) {
+                const initialMethods = {};
+                Object.keys(config.stores || {}).forEach((storeId) => {
+                    initialMethods[storeId] = config.stores[storeId].defaultMethod || config.defaultCourier;
+                });
+
+                return {
+                    submitting: false,
+                    addNewAddress: false,
+                    selectedCity: config.selectedCity || '',
+                    selectedMethods: initialMethods,
+                    stores: config.stores || {},
+                    courierCosts: config.courierCosts || {},
+                    defaultCourier: config.defaultCourier,
+                    subtotal: Number(config.subtotal || 0),
+                    discount: Number(config.discount || 0),
+
+                    setCity(city) {
+                        this.selectedCity = (city || '').toLowerCase().trim();
+                        Object.keys(this.stores).forEach((storeId) => {
+                            if (this.selectedMethods[storeId] === 'seller_delivery' && !this.isSellerDeliveryEligible(storeId)) {
+                                this.selectedMethods[storeId] = this.defaultCourier;
+                            }
+                        });
+                    },
+
+                    isSellerDeliveryEligible(storeId) {
+                        const st = this.stores[storeId];
+                        if (!st || !st.sellerDeliveryEnabled || !this.selectedCity) {
+                            return false;
+                        }
+                        return (st.sellerDeliveryAreas || []).includes(this.selectedCity);
+                    },
+
+                    getStoreShippingCost(storeId) {
+                        const method = this.selectedMethods[storeId] || this.defaultCourier;
+                        if (method === 'seller_delivery') {
+                            const st = this.stores[storeId];
+                            return st ? Number(st.sellerDeliveryFee || 0) : 0;
+                        }
+                        return Number(this.courierCosts[method] ?? this.courierCosts[this.defaultCourier] ?? 0);
+                    },
+
+                    totalShippingCost() {
+                        return Object.keys(this.stores).reduce((sum, storeId) => sum + this.getStoreShippingCost(storeId), 0);
+                    },
+
+                    grandTotal() {
+                        return Math.max(0, this.subtotal + this.totalShippingCost() - this.discount);
+                    },
+
+                    formatRupiah(amount) {
+                        return 'Rp ' + Math.round(Number(amount || 0)).toLocaleString('id-ID');
+                    }
+                };
+            }
+
             function applyVoucherAction() {
                 const val = document.getElementById('voucherInput').value.trim();
                 if (!val) {

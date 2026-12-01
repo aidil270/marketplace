@@ -19,6 +19,21 @@
             this.rejectStoreId = id;
             this.rejectStoreName = name;
             this.rejectModalOpen = true;
+        },
+        deleteModalOpen: false,
+        selectedStore: null,
+        restoreModalOpen: false,
+        selectedRestoreStore: null,
+        isSubmitting: false,
+        openDeleteModal(store) {
+            this.selectedStore = store;
+            this.isSubmitting = false;
+            this.deleteModalOpen = true;
+        },
+        openRestoreModal(store) {
+            this.selectedRestoreStore = store;
+            this.isSubmitting = false;
+            this.restoreModalOpen = true;
         }
     }">
         @if (session('success'))
@@ -63,9 +78,10 @@
                 <!-- Status Filter -->
                 <div class="sm:col-span-3 flex items-center gap-2">
                     <select name="status" onchange="this.form.submit()" class="w-full text-xs border-slate-300 rounded-xl focus:ring-secondary focus:border-secondary shadow-xs">
-                        <option value="">Semua Status Operasional</option>
+                        <option value="">Semua (Belum Dihapus)</option>
                         <option value="active" {{ request('status') === 'active' ? 'selected' : '' }}>Aktif</option>
                         <option value="suspended" {{ request('status') === 'suspended' ? 'selected' : '' }}>Ditangguhkan</option>
+                        <option value="trashed" {{ request('status') === 'trashed' ? 'selected' : '' }}>Terhapus ({{ $trashedCount ?? 0 }})</option>
                     </select>
                     @if (request()->hasAny(['q', 'status', 'verification']))
                         <a href="{{ route('admin.stores.index') }}" class="p-2 text-slate-400 hover:text-slate-700 text-xs font-semibold whitespace-nowrap">
@@ -146,51 +162,105 @@
                                         @endif
                                     </td>
                                     <td class="px-6 py-4 text-center">
-                                        <span class="px-2.5 py-1 rounded-full text-[10px] font-bold {{ $s->is_active ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-600 border border-rose-200' }}">
-                                            {{ $s->is_active ? 'Aktif' : 'Ditangguhkan' }}
-                                        </span>
+                                        @if ($s->trashed())
+                                            <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                                Terhapus
+                                            </span>
+                                        @else
+                                            <span class="px-2.5 py-1 rounded-full text-[10px] font-bold {{ $s->is_active ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-600 border border-rose-200' }}">
+                                                {{ $s->is_active ? 'Aktif' : 'Ditangguhkan' }}
+                                            </span>
+                                        @endif
                                     </td>
                                     <td class="px-6 py-4 text-right">
                                         <div class="flex items-center justify-end gap-1.5 flex-wrap">
-                                            @if ($s->verification_status === 'pending')
-                                                <form method="POST" action="{{ route('admin.stores.approve', $s->id) }}" onsubmit="return confirm('Setujui verifikasi toko {{ addslashes($s->name) }}?');">
-                                                    @csrf
-                                                    @method('PATCH')
-                                                    <button type="submit" class="px-2 py-1 rounded-lg text-[10px] font-bold bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs transition">
-                                                        Setujui
-                                                    </button>
-                                                </form>
-                                                <button type="button" @click="openRejectModal({{ $s->id }}, '{{ addslashes($s->name) }}')"
-                                                    class="px-2 py-1 rounded-lg text-[10px] font-bold bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 transition">
-                                                    Tolak
-                                                </button>
-                                            @elseif ($s->verification_status === 'rejected')
-                                                <form method="POST" action="{{ route('admin.stores.approve', $s->id) }}" onsubmit="return confirm('Ubah status menjadi disetujui untuk toko {{ addslashes($s->name) }}?');">
-                                                    @csrf
-                                                    @method('PATCH')
-                                                    <button type="submit" class="px-2 py-1 rounded-lg text-[10px] font-bold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 transition">
-                                                        Setujui
-                                                    </button>
-                                                </form>
-                                            @endif
-
-                                            <a href="{{ route('admin.stores.show', $s->id) }}" class="p-1.5 text-slate-500 hover:text-secondary hover:bg-sky-50 rounded-lg transition" title="Lihat Detail">
-                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
-                                            </a>
-
-                                            @if ($s->is_active)
-                                                <button type="button" @click="openSuspendModal({{ $s->id }}, '{{ addslashes($s->name) }}')"
-                                                    class="px-2 py-1 rounded-lg text-[10px] font-bold bg-rose-50 text-rose-600 hover:bg-rose-100 border border-rose-200 transition">
-                                                    Tangguhkan
+                                            @if ($s->trashed())
+                                                <a href="{{ route('admin.stores.show', $s->id) }}" class="p-1.5 text-slate-500 hover:text-secondary hover:bg-sky-50 rounded-lg transition" title="Lihat Detail">
+                                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                                                </a>
+                                                <button
+                                                    type="button"
+                                                    @click="openRestoreModal({{ Js::from([
+                                                        'id' => $s->id,
+                                                        'name' => $s->name,
+                                                        'owner' => $s->user->name ?? '-',
+                                                        'verification' => match($s->verification_status) {
+                                                            'approved' => 'Disetujui',
+                                                            'rejected' => 'Ditolak',
+                                                            default => 'Pending',
+                                                        },
+                                                        'deleted_at' => $s->deleted_at ? $s->deleted_at->translatedFormat('d M Y, H:i') : '-',
+                                                        'action' => route('admin.stores.restore', $s->id),
+                                                    ]) }})"
+                                                    class="px-2.5 py-1.5 rounded-lg text-[10px] font-bold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 transition"
+                                                >
+                                                    Pulihkan Toko
                                                 </button>
                                             @else
-                                                <form method="POST" action="{{ route('admin.stores.toggle-status', $s->id) }}" onsubmit="return confirm('Aktifkan kembali toko ini?');">
-                                                    @csrf
-                                                    @method('PATCH')
-                                                    <button type="submit" class="px-2 py-1 rounded-lg text-[10px] font-bold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 transition">
-                                                        Aktifkan
+                                                @if ($s->verification_status === 'pending')
+                                                    <form method="POST" action="{{ route('admin.stores.approve', $s->id) }}" onsubmit="return confirm('Setujui verifikasi toko {{ addslashes($s->name) }}?');">
+                                                        @csrf
+                                                        @method('PATCH')
+                                                        <button type="submit" class="px-2 py-1 rounded-lg text-[10px] font-bold bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs transition">
+                                                            Setujui
+                                                        </button>
+                                                    </form>
+                                                    <button type="button" @click="openRejectModal({{ $s->id }}, '{{ addslashes($s->name) }}')"
+                                                        class="px-2 py-1 rounded-lg text-[10px] font-bold bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 transition">
+                                                        Tolak
                                                     </button>
-                                                </form>
+                                                @elseif ($s->verification_status === 'rejected')
+                                                    <form method="POST" action="{{ route('admin.stores.approve', $s->id) }}" onsubmit="return confirm('Ubah status menjadi disetujui untuk toko {{ addslashes($s->name) }}?');">
+                                                        @csrf
+                                                        @method('PATCH')
+                                                        <button type="submit" class="px-2 py-1 rounded-lg text-[10px] font-bold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 transition">
+                                                            Setujui
+                                                        </button>
+                                                    </form>
+                                                @endif
+
+                                                <a href="{{ route('admin.stores.show', $s->id) }}" class="p-1.5 text-slate-500 hover:text-secondary hover:bg-sky-50 rounded-lg transition" title="Lihat Detail">
+                                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                                                </a>
+
+                                                @if ($s->is_active)
+                                                    <button type="button" @click="openSuspendModal({{ $s->id }}, '{{ addslashes($s->name) }}')"
+                                                        class="px-2 py-1 rounded-lg text-[10px] font-bold bg-rose-50 text-rose-600 hover:bg-rose-100 border border-rose-200 transition">
+                                                        Tangguhkan
+                                                    </button>
+                                                @else
+                                                    <form method="POST" action="{{ route('admin.stores.toggle-status', $s->id) }}" onsubmit="return confirm('Aktifkan kembali toko ini?');">
+                                                        @csrf
+                                                        @method('PATCH')
+                                                        <button type="submit" class="px-2 py-1 rounded-lg text-[10px] font-bold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 transition">
+                                                            Aktifkan
+                                                        </button>
+                                                    </form>
+                                                @endif
+
+                                                <button
+                                                    type="button"
+                                                    @click="openDeleteModal({{ Js::from([
+                                                        'id' => $s->id,
+                                                        'name' => $s->name,
+                                                        'owner' => $s->user->name ?? '-',
+                                                        'verification' => match($s->verification_status) {
+                                                            'approved' => 'Disetujui',
+                                                            'rejected' => 'Ditolak',
+                                                            default => 'Pending',
+                                                        },
+                                                        'products_count' => $s->products_count,
+                                                        'active_orders_count' => $s->active_orders_count ?? 0,
+                                                        'action' => route('admin.stores.destroy', $s->id),
+                                                    ]) }})"
+                                                    title="Hapus Toko"
+                                                    aria-label="Hapus Toko"
+                                                    class="p-1.5 rounded-lg text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 transition flex items-center justify-center"
+                                                >
+                                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                                    </svg>
+                                                </button>
                                             @endif
                                         </div>
                                     </td>
@@ -314,6 +384,137 @@
                             </template>
                         </button>
                     </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Modal Konfirmasi Hapus Toko -->
+        <div
+            x-show="deleteModalOpen"
+            x-cloak
+            @keydown.escape.window="if (!isSubmitting) deleteModalOpen = false"
+            class="fixed inset-0 z-50 flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-store-modal-title"
+        >
+            <div x-show="deleteModalOpen" @click="if (!isSubmitting) deleteModalOpen = false" class="fixed inset-0 bg-slate-950/60 backdrop-blur-sm"></div>
+            <div x-show="deleteModalOpen" class="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 p-6 space-y-4">
+                <div class="flex items-start gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                        </svg>
+                    </div>
+                    <div>
+                        <h3 id="delete-store-modal-title" class="text-base font-extrabold text-slate-900">Hapus Toko?</h3>
+                        <p class="text-xs text-slate-600 mt-1">
+                            Apakah Anda yakin ingin menghapus toko ini? Seluruh produk toko tidak akan tampil lagi pada marketplace. Riwayat pesanan, pembayaran, dan transaksi tetap tersimpan.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="bg-slate-50 rounded-xl border border-slate-200 p-3.5 text-xs space-y-1.5" x-show="selectedStore">
+                    <div class="flex justify-between gap-2">
+                        <span class="text-slate-500">Nama Toko:</span>
+                        <span class="font-bold text-slate-900" x-text="selectedStore?.name"></span>
+                    </div>
+                    <div class="flex justify-between gap-2">
+                        <span class="text-slate-500">Pemilik Toko:</span>
+                        <span class="font-medium text-slate-800" x-text="selectedStore?.owner"></span>
+                    </div>
+                    <div class="flex justify-between gap-2">
+                        <span class="text-slate-500">Status Verifikasi:</span>
+                        <span class="font-semibold text-slate-800" x-text="selectedStore?.verification"></span>
+                    </div>
+                    <div class="flex justify-between gap-2">
+                        <span class="text-slate-500">Jumlah Produk:</span>
+                        <span class="font-semibold text-slate-800" x-text="selectedStore?.products_count"></span>
+                    </div>
+                    <div class="flex justify-between gap-2">
+                        <span class="text-slate-500">Pesanan Aktif:</span>
+                        <span class="font-semibold text-slate-800" x-text="selectedStore?.active_orders_count"></span>
+                    </div>
+                </div>
+
+                <form method="POST" :action="selectedStore?.action" @submit="isSubmitting = true" class="flex items-center justify-end gap-2.5 pt-2">
+                    @csrf
+                    @method('DELETE')
+                    <button
+                        type="button"
+                        @click="deleteModalOpen = false"
+                        :disabled="isSubmitting"
+                        class="min-h-[40px] px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 transition"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="submit"
+                        :disabled="isSubmitting"
+                        class="min-h-[40px] px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white text-xs font-bold shadow-sm transition"
+                    >
+                        <span x-text="isSubmitting ? 'Menghapus...' : 'Hapus Toko'"></span>
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Modal Konfirmasi Pulihkan Toko -->
+        <div
+            x-show="restoreModalOpen"
+            x-cloak
+            @keydown.escape.window="if (!isSubmitting) restoreModalOpen = false"
+            class="fixed inset-0 z-50 flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="restore-store-modal-title"
+        >
+            <div x-show="restoreModalOpen" @click="if (!isSubmitting) restoreModalOpen = false" class="fixed inset-0 bg-slate-950/60 backdrop-blur-sm"></div>
+            <div x-show="restoreModalOpen" class="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 p-6 space-y-4">
+                <div>
+                    <h3 id="restore-store-modal-title" class="text-base font-extrabold text-slate-900">Pulihkan Toko?</h3>
+                    <p class="text-xs text-slate-600 mt-1">
+                        Toko yang dipulihkan akan kembali ke daftar toko dengan mempertahankan status verifikasi sebelumnya. Jika status verifikasi belum disetujui, toko tetap nonaktif.
+                    </p>
+                </div>
+
+                <div class="bg-slate-50 rounded-xl border border-slate-200 p-3.5 text-xs space-y-1.5" x-show="selectedRestoreStore">
+                    <div class="flex justify-between gap-2">
+                        <span class="text-slate-500">Nama Toko:</span>
+                        <span class="font-bold text-slate-900" x-text="selectedRestoreStore?.name"></span>
+                    </div>
+                    <div class="flex justify-between gap-2">
+                        <span class="text-slate-500">Pemilik Toko:</span>
+                        <span class="font-medium text-slate-800" x-text="selectedRestoreStore?.owner"></span>
+                    </div>
+                    <div class="flex justify-between gap-2">
+                        <span class="text-slate-500">Status Verifikasi:</span>
+                        <span class="font-semibold text-slate-800" x-text="selectedRestoreStore?.verification"></span>
+                    </div>
+                    <div class="flex justify-between gap-2">
+                        <span class="text-slate-500">Tanggal Dihapus:</span>
+                        <span class="font-semibold text-slate-800" x-text="selectedRestoreStore?.deleted_at"></span>
+                    </div>
+                </div>
+
+                <form method="POST" :action="selectedRestoreStore?.action" @submit="isSubmitting = true" class="flex items-center justify-end gap-2.5 pt-2">
+                    @csrf
+                    @method('PATCH')
+                    <button
+                        type="button"
+                        @click="restoreModalOpen = false"
+                        :disabled="isSubmitting"
+                        class="min-h-[40px] px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 transition"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="submit"
+                        :disabled="isSubmitting"
+                        class="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold shadow-sm transition"
+                    >
+                        <span x-text="isSubmitting ? 'Memulihkan...' : 'Pulihkan Toko'"></span>
+                    </button>
                 </form>
             </div>
         </div>

@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Seller;
 
 use App\Http\Controllers\Controller;
+use App\Models\Address;
+use App\Models\Store;
 use App\Models\User;
 use App\Notifications\NewStorePendingNotification;
 use Illuminate\Http\RedirectResponse;
@@ -23,7 +25,18 @@ class SellerStoreController extends Controller
         $user = Auth::user();
         $store = $user->store;
 
-        return view('seller.store.edit', compact('store'));
+        $availableAreas = collect(config('shipping.delivery_areas', []))
+            ->merge([$store->city])
+            ->merge(Address::query()->distinct()->pluck('city'))
+            ->merge(Store::query()->distinct()->pluck('city'))
+            ->filter(fn ($city) => is_string($city) && trim($city) !== '')
+            ->map(fn ($city) => trim($city))
+            ->unique(fn ($city) => mb_strtolower($city))
+            ->sort()
+            ->values()
+            ->all();
+
+        return view('seller.store.edit', compact('store', 'availableAreas'));
     }
 
     /**
@@ -73,6 +86,67 @@ class SellerStoreController extends Controller
 
         return redirect()->route('seller.store.edit')
             ->with('success', 'Informasi profil toko Anda berhasil diperbarui!');
+    }
+
+    /**
+     * Perbarui pengaturan pengantaran langsung oleh penjual.
+     */
+    public function updateDelivery(Request $request): RedirectResponse
+    {
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
+        $store = $user->store;
+
+        $enabled = $request->boolean('seller_delivery_enabled');
+
+        $rules = [
+            'seller_delivery_enabled' => ['nullable', 'boolean'],
+            'seller_delivery_fee' => [$enabled ? 'required' : 'nullable', 'numeric', 'min:0'],
+            'seller_delivery_areas' => [$enabled ? 'required' : 'nullable', 'array', $enabled ? 'min:1' : 'min:0'],
+            'seller_delivery_areas.*' => ['string', 'max:100'],
+            'seller_delivery_estimate_min' => [$enabled ? 'required' : 'nullable', 'integer', 'min:1', 'max:720'],
+            'seller_delivery_estimate_max' => [$enabled ? 'required' : 'nullable', 'integer', 'min:1', 'max:720'],
+            'seller_delivery_estimate_unit' => [$enabled ? 'required' : 'nullable', 'in:jam,hari'],
+            'seller_delivery_note' => ['nullable', 'string', 'max:500'],
+        ];
+
+        if ($enabled && $request->filled('seller_delivery_estimate_min')) {
+            $rules['seller_delivery_estimate_max'][] = 'gte:seller_delivery_estimate_min';
+        }
+
+        $validated = $request->validate($rules, [
+            'seller_delivery_fee.required' => 'Biaya pengantaran wajib diisi (isi 0 untuk gratis).',
+            'seller_delivery_fee.min' => 'Biaya pengantaran tidak boleh bernilai negatif.',
+            'seller_delivery_areas.required' => 'Pilih minimal satu wilayah kota/kabupaten pengantaran.',
+            'seller_delivery_areas.min' => 'Pilih minimal satu wilayah kota/kabupaten pengantaran.',
+            'seller_delivery_estimate_min.required' => 'Estimasi minimum pengantaran wajib diisi.',
+            'seller_delivery_estimate_min.min' => 'Estimasi minimum pengantaran minimal 1.',
+            'seller_delivery_estimate_max.required' => 'Estimasi maksimum pengantaran wajib diisi.',
+            'seller_delivery_estimate_max.gte' => 'Estimasi maksimum harus lebih besar atau sama dengan estimasi minimum.',
+            'seller_delivery_estimate_unit.in' => 'Satuan estimasi harus jam atau hari.',
+        ]);
+
+        $areas = collect($validated['seller_delivery_areas'] ?? [])
+            ->map(fn ($area) => trim((string) $area))
+            ->filter(fn ($area) => $area !== '')
+            ->unique(fn ($area) => mb_strtolower($area))
+            ->values()
+            ->all();
+
+        $store->update([
+            'seller_delivery_enabled' => $enabled,
+            'seller_delivery_fee' => $enabled ? round((float) ($validated['seller_delivery_fee'] ?? 0), 2) : ($store->seller_delivery_fee ?? 0),
+            'seller_delivery_areas' => $enabled ? $areas : ($store->seller_delivery_areas ?? []),
+            'seller_delivery_estimate_min' => $enabled ? (int) $validated['seller_delivery_estimate_min'] : $store->seller_delivery_estimate_min,
+            'seller_delivery_estimate_max' => $enabled ? (int) $validated['seller_delivery_estimate_max'] : $store->seller_delivery_estimate_max,
+            'seller_delivery_estimate_unit' => $enabled ? ($validated['seller_delivery_estimate_unit'] ?? 'jam') : ($store->seller_delivery_estimate_unit ?? 'jam'),
+            'seller_delivery_note' => $validated['seller_delivery_note'] ?? null,
+        ]);
+
+        return redirect()->route('seller.store.edit')
+            ->with('success', $enabled
+                ? 'Pengaturan pengantaran langsung berhasil diaktifkan dan disimpan.'
+                : 'Pengantaran langsung dinonaktifkan dan pengaturan berhasil disimpan.');
     }
 
     /**

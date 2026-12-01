@@ -42,9 +42,11 @@
                         <div class="text-right">
                             <span class="inline-flex items-center gap-1.5 px-3 py-1 bg-sky-50 text-secondary font-bold rounded-full text-xs border border-sky-200">
                                 <span class="w-2 h-2 rounded-full bg-secondary"></span>
-                                Sedang Dikirim
+                                {{ $order->status_label }}
                             </span>
-                            <span class="block text-[10px] text-slate-400 mt-1">Pesanan dalam perjalanan kurir</span>
+                            <span class="block text-[10px] text-slate-400 mt-1">
+                                {{ $order->isSellerDelivery() ? ($order->seller_delivered_at ? 'Menunggu pembeli mengonfirmasi penerimaan' : 'Penjual sedang mengantar pesanan') : 'Pesanan dalam perjalanan kurir' }}
+                            </span>
                         </div>
                         @break
                     @case('completed')
@@ -74,8 +76,63 @@
             </div>
         </div>
 
-        <!-- 2. Form Input Resi Pengiriman (Khusus status processing) -->
-        @if ($order->status === 'processing')
+        <!-- 2. Aksi Pengiriman / Pengantaran Penjual -->
+        @if ($order->isSellerDelivery())
+            <div class="bg-gradient-to-r from-emerald-50/70 via-sky-50/50 to-white border border-emerald-200 rounded-2xl p-6 shadow-sm space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0M3 13l2-5h8l2 5m-12 0h14m-2 0l2-3h3l1 3" />
+                            </svg>
+                        </div>
+                        <div>
+                            <h3 class="font-bold text-slate-900 text-sm font-heading">Pengantaran Langsung oleh Penjual</h3>
+                            <p class="text-xs text-slate-600 mt-0.5">
+                                Estimasi: <strong>{{ $order->shipping_estimate ?? '-' }}</strong> &bull;
+                                Biaya Pengantaran: <strong>{{ (float) $order->shipping_cost <= 0 ? 'Gratis (Rp 0)' : 'Rp' . number_format($order->shipping_cost, 0, ',', '.') }}</strong> &bull;
+                                Pembayaran: <strong class="uppercase">{{ $order->payment->status ?? 'pending' }}</strong>
+                            </p>
+                        </div>
+                    </div>
+                    <form method="POST" action="{{ route('seller.orders.contact-buyer', $order->invoice_number) }}">
+                        @csrf
+                        <button type="submit" class="min-h-[40px] px-4 py-2 rounded-xl bg-white hover:bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold transition inline-flex items-center gap-1.5">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
+                            <span>Hubungi Pembeli</span>
+                        </button>
+                    </form>
+                </div>
+
+                @if ($order->notes)
+                    <div class="p-3 rounded-xl bg-white border border-slate-200 text-xs text-slate-700">
+                        <span class="font-bold text-slate-900">Catatan Pembeli:</span> {{ $order->notes }}
+                    </div>
+                @endif
+
+                <div class="flex flex-wrap items-center gap-3 pt-1">
+                    @if ($order->status === 'processing')
+                        <form method="POST" action="{{ route('seller.orders.start-delivery', $order->invoice_number) }}" x-data="{ submitting: false }" @submit="submitting = true">
+                            @csrf
+                            <button type="submit" :disabled="submitting" class="min-h-[44px] px-5 py-2.5 bg-primary hover:bg-primary/90 disabled:opacity-60 text-white text-xs font-bold rounded-xl shadow-sm transition inline-flex items-center gap-2">
+                                <span x-text="submitting ? 'Memproses...' : 'Mulai Pengantaran'"></span>
+                            </button>
+                        </form>
+                    @elseif ($order->status === 'shipped' && $order->seller_delivered_at === null)
+                        <form method="POST" action="{{ route('seller.orders.mark-delivered', $order->invoice_number) }}" x-data="{ submitting: false }" @submit="submitting = true">
+                            @csrf
+                            <button type="submit" :disabled="submitting" class="min-h-[44px] px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold rounded-xl shadow-sm transition inline-flex items-center gap-2">
+                                <span x-text="submitting ? 'Menyimpan...' : 'Tandai Sudah Diantar'"></span>
+                            </button>
+                        </form>
+                    @elseif ($order->status === 'shipped' && $order->seller_delivered_at !== null)
+                        <div class="px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 font-semibold">
+                            Pesanan telah ditandai sudah diantar pada {{ $order->seller_delivered_at->translatedFormat('d M Y, H:i') }}. Menunggu konfirmasi penerimaan dari pembeli.
+                        </div>
+                    @endif
+                </div>
+            </div>
+        @elseif ($order->status === 'processing')
             <div class="bg-gradient-to-r from-amber-50/60 via-sky-50/60 to-primary/5 border border-primary/20 rounded-2xl p-6 shadow-sm">
                 <div class="flex items-center gap-2 mb-3">
                     <span class="w-3 h-3 rounded-full bg-primary animate-ping"></span>

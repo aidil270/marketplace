@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\StoreAdminUserRequest;
 use App\Models\AdminAuditLog;
 use App\Models\Complaint;
 use App\Models\Order;
@@ -13,6 +14,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
 
@@ -60,6 +62,59 @@ class AdminUserController extends Controller
         $trashedCount = User::onlyTrashed()->count();
 
         return view('admin.users.index', compact('users', 'roles', 'trashedCount'));
+    }
+
+    /**
+     * Redirect ke halaman Kelola Pengguna dengan modal tambah pengguna terbuka.
+     */
+    public function create(): RedirectResponse
+    {
+        return redirect()->route('admin.users.index', ['open_create' => 1]);
+    }
+
+    /**
+     * Simpan akun pengguna baru (Pembeli atau Penjual) oleh administrator.
+     */
+    public function store(StoreAdminUserRequest $request): RedirectResponse
+    {
+        $adminId = (int) Auth::id();
+        $validated = $request->validated();
+
+        try {
+            DB::transaction(function () use ($validated, $adminId) {
+                $role = Role::where('slug', $validated['role'])->firstOrFail();
+
+                $newUser = User::create([
+                    'name' => $validated['name'],
+                    'email' => $validated['email'],
+                    'phone' => $validated['phone'] ?? null,
+                    'role_id' => $role->id,
+                    'password' => Hash::make($validated['password']),
+                    'is_active' => (bool) $validated['is_active'],
+                ]);
+
+                $this->recordAudit(
+                    $adminId,
+                    $newUser->id,
+                    'create_user',
+                    'success',
+                    "Created {$role->slug} user account (is_active=" . ($newUser->is_active ? '1' : '0') . ')'
+                );
+            });
+        } catch (\Throwable $e) {
+            Log::error('Gagal menambahkan pengguna baru', [
+                'admin_id' => $adminId,
+                'role' => $validated['role'],
+                'error' => $e->getMessage(),
+            ]);
+
+            return redirect()->back()
+                ->withInput($request->except(['password', 'password_confirmation']))
+                ->with('error', 'Terjadi kesalahan saat menambahkan pengguna baru.');
+        }
+
+        return redirect()->route('admin.users.index')
+            ->with('success', 'Pengguna berhasil ditambahkan.');
     }
 
     /**

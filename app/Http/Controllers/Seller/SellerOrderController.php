@@ -3,7 +3,10 @@
 namespace App\Http\Controllers\Seller;
 
 use App\Http\Controllers\Controller;
+use App\Models\Conversation;
 use App\Notifications\OrderShippedNotification;
+use App\Notifications\SellerDeliveryArrivedNotification;
+use App\Notifications\SellerDeliveryStartedNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -87,6 +90,11 @@ class SellerOrderController extends Controller
             ->where('invoice_number', $orderNumber)
             ->firstOrFail();
 
+        if ($order->isSellerDelivery()) {
+            return redirect()->back()
+                ->with('error', 'Pesanan ini menggunakan pengantaran langsung oleh penjual dan tidak memerlukan nomor resi ekspedisi.');
+        }
+
         // Hanya pesanan berstatus processing yang bisa dikirim
         if ($order->status !== 'processing') {
             return redirect()->back()
@@ -126,5 +134,149 @@ class SellerOrderController extends Controller
 
         return redirect()->route('seller.orders.show', $order->invoice_number)
             ->with('success', 'Pesanan berhasil dikirim! Nomor resi telah tersimpan.');
+    }
+
+    /**
+     * Penjual memulai pengantaran langsung ke alamat pembeli.
+     */
+    public function startDelivery(string $orderNumber): RedirectResponse
+    {
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
+        $store = $user->store;
+
+        $result = DB::transaction(function () use ($store, $orderNumber) {
+            $order = $store->orders()
+                ->where('invoice_number', $orderNumber)
+                ->with(['payment', 'user', 'store'])
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (! $order->isSellerDelivery()) {
+                return ['ok' => false, 'message' => 'Pesanan ini menggunakan jasa ekspedisi reguler.'];
+            }
+
+            if ($order->status !== 'processing') {
+                return ['ok' => false, 'message' => 'Hanya pesanan yang sudah dibayar dan berstatus "Sedang Diproses" yang dapat mulai diantar.'];
+            }
+
+            if ($order->payment && $order->payment->status !== 'paid') {
+                return ['ok' => false, 'message' => 'Pembayaran pesanan belum lunas sehingga pengantaran belum dapat dimulai.'];
+            }
+
+            $alreadyStarted = $order->delivery_started_at !== null;
+            $now = now();
+
+            $order->update([
+                'status' => 'shipped',
+                'delivery_started_at' => $order->delivery_started_at ?? $now,
+            ]);
+
+            $order->shipment()->updateOrCreate(
+                ['order_id' => $order->id],
+                [
+                    'courier_name' => 'Diantar Penjual',
+                    'service_type' => 'SELLER_DELIVERY',
+                    'tracking_number' => null,
+                    'shipment_status' => 'shipped',
+                    'shipped_at' => $order->shipment?->shipped_at ?? $now,
+                    'recipient_address' => $order->shipping_address ?? 'Alamat Pengiriman',
+                ]
+            );
+
+            return ['ok' => true, 'order' => $order, 'notify' => ! $alreadyStarted];
+        });
+
+        if (! $result['ok']) {
+            return redirect()->back()->with('error', $result['message']);
+        }
+
+        if ($result['notify']) {
+            try {
+                $result['order']->user?->notify(new SellerDeliveryStartedNotification($result['order']));
+            } catch (\Throwable $e) {
+                Log::error('Gagal mengirim notifikasi mulai pengantaran penjual: ' . $e->getMessage());
+            }
+        }
+
+        return redirect()->route('seller.orders.show', $orderNumber)
+            ->with('success', 'Status pesanan diperbarui: Sedang Diantar oleh Penjual.');
+    }
+
+    /**
+     * Penjual menandai pesanan telah diantar dan menunggu konfirmasi pembeli.
+     */
+    public function markDelivered(string $orderNumber): RedirectResponse
+    {
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
+        $store = $user->store;
+
+        $result = DB::transaction(function () use ($store, $orderNumber) {
+            $order = $store->orders()
+                ->where('invoice_number', $orderNumber)
+                ->with(['user', 'store'])
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (! $order->isSellerDelivery()) {
+                return ['ok' => false, 'message' => 'Pesanan ini menggunakan jasa ekspedisi reguler.'];
+            }
+
+            if ($order->status !== 'shipped' || $order->delivery_started_at === null) {
+                return ['ok' => false, 'message' => 'Pesanan harus berstatus "Sedang Diantar" terlebih dahulu.'];
+            }
+
+            if ($order->seller_delivered_at !== null) {
+                return ['ok' => false, 'message' => 'Pesanan sudah ditandai telah diantar dan sedang menunggu konfirmasi pembeli.'];
+            }
+
+            $now = now();
+            $order->update([
+                'seller_delivered_at' => $now,
+            ]);
+
+            if ($order->shipment) {
+                $order->shipment->update([
+                    'delivered_at' => $now,
+                ]);
+            }
+
+            return ['ok' => true, 'order' => $order];
+        });
+
+        if (! $result['ok']) {
+            return redirect()->back()->with('error', $result['message']);
+        }
+
+        try {
+            $result['order']->user?->notify(new SellerDeliveryArrivedNotification($result['order']));
+        } catch (\Throwable $e) {
+            Log::error('Gagal mengirim notifikasi pesanan sudah diantar: ' . $e->getMessage());
+        }
+
+        return redirect()->route('seller.orders.show', $orderNumber)
+            ->with('success', 'Pesanan ditandai sudah diantar. Menunggu konfirmasi penerimaan dari pembeli.');
+    }
+
+    /**
+     * Buka atau buat percakapan chat dengan pembeli terkait pesanan ini.
+     */
+    public function contactBuyer(string $orderNumber): RedirectResponse
+    {
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
+        $store = $user->store;
+
+        $order = $store->orders()
+            ->where('invoice_number', $orderNumber)
+            ->firstOrFail();
+
+        $conversation = Conversation::firstOrCreate(
+            ['buyer_id' => $order->user_id, 'store_id' => $store->id],
+            ['last_message_at' => now()]
+        );
+
+        return redirect()->route('seller.chat.index', ['conversation_id' => $conversation->id]);
     }
 }

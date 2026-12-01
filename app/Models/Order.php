@@ -22,6 +22,9 @@ class Order extends Model
         'voucher_id',
         'total_amount',
         'shipping_cost',
+        'shipping_method',
+        'shipping_estimate',
+        'shipping_snapshot',
         'discount_amount',
         'final_amount',
         'commission_percent',
@@ -29,6 +32,8 @@ class Order extends Model
         'seller_net',
         'status',
         'completed_at',
+        'delivery_started_at',
+        'seller_delivered_at',
         'shipping_address',
         'notes',
     ];
@@ -37,6 +42,9 @@ class Order extends Model
     {
         return [
             'completed_at' => 'datetime',
+            'delivery_started_at' => 'datetime',
+            'seller_delivered_at' => 'datetime',
+            'shipping_snapshot' => 'array',
             'total_amount' => 'decimal:2',
             'shipping_cost' => 'decimal:2',
             'discount_amount' => 'decimal:2',
@@ -47,6 +55,36 @@ class Order extends Model
         ];
     }
 
+    public function isSellerDelivery(): bool
+    {
+        return $this->shipping_method === 'seller_delivery';
+    }
+
+    public function getStatusLabelAttribute(): string
+    {
+        if ($this->isSellerDelivery()) {
+            return match ($this->status) {
+                'pending' => 'Menunggu Pembayaran',
+                'processing' => 'Sedang Diproses',
+                'shipped' => $this->seller_delivered_at
+                    ? 'Telah Diantar — Menunggu Konfirmasi Pembeli'
+                    : 'Sedang Diantar oleh Penjual',
+                'completed' => 'Pesanan Selesai',
+                'cancelled' => 'Dibatalkan',
+                default => ucfirst($this->status),
+            };
+        }
+
+        return match ($this->status) {
+            'pending' => 'Menunggu Pembayaran',
+            'processing' => 'Sedang Diproses',
+            'shipped' => 'Sedang Dikirim',
+            'completed' => 'Pesanan Selesai',
+            'cancelled' => 'Dibatalkan',
+            default => ucfirst($this->status),
+        };
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class)->withTrashed();
@@ -54,7 +92,7 @@ class Order extends Model
 
     public function store(): BelongsTo
     {
-        return $this->belongsTo(Store::class);
+        return $this->belongsTo(Store::class)->withTrashed();
     }
 
     public function paymentGroup(): BelongsTo

@@ -119,26 +119,37 @@ class OrderController extends Controller
     {
         Gate::authorize('complete', $order);
 
-        if ($order->status !== 'shipped') {
+        $completed = \Illuminate\Support\Facades\DB::transaction(function () use ($order) {
+            $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->status !== 'shipped') {
+                return null;
+            }
+
+            $now = now();
+            $locked->update([
+                'status' => 'completed',
+                'completed_at' => $now,
+            ]);
+
+            if ($locked->shipment) {
+                $locked->shipment->update([
+                    'shipment_status' => 'delivered',
+                    'delivered_at' => $locked->shipment->delivered_at ?? $now,
+                ]);
+            }
+
+            return $locked;
+        });
+
+        if (! $completed) {
             return redirect()->back()->with('error', 'Pesanan hanya dapat diselesaikan jika barang telah berstatus dikirim.');
         }
 
-        $order->update([
-            'status' => 'completed',
-            'completed_at' => now(),
-        ]);
-
-        if ($order->shipment) {
-            $order->shipment->update([
-                'shipment_status' => 'delivered',
-                'delivered_at' => now(),
-            ]);
-        }
-
         try {
-            $sellerUser = $order->store?->user;
+            $sellerUser = $completed->store?->user;
             if ($sellerUser) {
-                $sellerUser->notify(new OrderCompletedSellerNotification($order));
+                $sellerUser->notify(new OrderCompletedSellerNotification($completed));
             }
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::error('Gagal mengirim notifikasi pesanan selesai: ' . $e->getMessage());

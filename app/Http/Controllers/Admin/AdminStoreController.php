@@ -3,11 +3,16 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AdminAuditLog;
+use App\Models\Complaint;
+use App\Models\Order;
+use App\Models\Payment;
 use App\Models\Store;
 use App\Notifications\StoreVerificationNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
 
@@ -19,7 +24,20 @@ class AdminStoreController extends Controller
     public function index(Request $request): View
     {
         $query = Store::with('user')
-            ->withCount(['products', 'orders']);
+            ->withCount([
+                'products',
+                'orders',
+                'orders as active_orders_count' => fn ($q) => $q->whereIn('status', ['pending', 'processing', 'shipped']),
+            ]);
+
+        // Filter Status Operasional / Terhapus
+        if ($request->status === 'trashed') {
+            $query->onlyTrashed();
+        } elseif ($request->status === 'active') {
+            $query->where('is_active', true);
+        } elseif ($request->status === 'suspended') {
+            $query->where('is_active', false);
+        }
 
         // Pencarian Nama Toko atau Nama Pemilik
         if ($request->filled('q')) {
@@ -31,15 +49,6 @@ class AdminStoreController extends Controller
             });
         }
 
-        // Filter Status
-        if ($request->filled('status')) {
-            if ($request->status === 'active') {
-                $query->where('is_active', true);
-            } elseif ($request->status === 'suspended') {
-                $query->where('is_active', false);
-            }
-        }
-
         // Filter Status Verifikasi
         if ($request->filled('verification')) {
             if (in_array($request->verification, ['pending', 'approved', 'rejected'])) {
@@ -47,23 +56,33 @@ class AdminStoreController extends Controller
             }
         }
 
-        $stores = $query->latest()->paginate(10)->withQueryString();
+        $stores = $request->status === 'trashed'
+            ? $query->latest('deleted_at')->paginate(10)->withQueryString()
+            : $query->latest()->paginate(10)->withQueryString();
 
-        return view('admin.stores.index', compact('stores'));
+        $trashedCount = Store::onlyTrashed()->count();
+
+        return view('admin.stores.index', compact('stores', 'trashedCount'));
     }
 
     /**
-     * Tampilkan detail toko.
+     * Tampilkan detail toko (mendukung toko terhapus untuk audit).
      */
-    public function show(Store $store): View
+    public function show(int $store): View
     {
-        $store->load('user')
-            ->loadCount(['products', 'orders']);
+        $storeModel = Store::withTrashed()
+            ->with('user')
+            ->withCount(['products', 'orders'])
+            ->findOrFail($store);
 
-        $recentProducts = $store->products()->latest()->take(6)->get();
-        $recentOrders = $store->orders()->with('user')->latest()->take(5)->get();
+        $recentProducts = $storeModel->products()->latest()->take(6)->get();
+        $recentOrders = $storeModel->orders()->with('user')->latest()->take(5)->get();
 
-        return view('admin.stores.show', compact('store', 'recentProducts', 'recentOrders'));
+        return view('admin.stores.show', [
+            'store' => $storeModel,
+            'recentProducts' => $recentProducts,
+            'recentOrders' => $recentOrders,
+        ]);
     }
 
     /**
@@ -173,5 +192,166 @@ class AdminStoreController extends Controller
             : "Komisi toko {$store->name} dikembalikan mengikuti tarif default global platform.";
 
         return redirect()->back()->with('success', $msg);
+    }
+
+    /**
+     * Soft-delete toko secara aman tanpa menghapus akun pemilik maupun riwayat transaksi.
+     */
+    public function destroy(int $store): RedirectResponse
+    {
+        $adminId = (int) Auth::id();
+
+        try {
+            $result = DB::transaction(function () use ($store, $adminId) {
+                $target = Store::withTrashed()
+                    ->with('user')
+                    ->whereKey($store)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if ($target->trashed()) {
+                    return ['ok' => false, 'message' => 'Toko ini sudah dihapus sebelumnya.'];
+                }
+
+                if ($this->hasActiveTransactionsOrComplaints($target)) {
+                    $this->recordStoreAudit($adminId, $target, 'delete_store', 'rejected', 'Active transactions or complaints exist');
+
+                    return [
+                        'ok' => false,
+                        'message' => 'Toko tidak dapat dihapus karena masih memiliki transaksi atau komplain yang belum diselesaikan.',
+                    ];
+                }
+
+                $target->is_active = false;
+                $target->save();
+                $target->delete();
+
+                $this->recordStoreAudit($adminId, $target, 'delete_store', 'success', 'Soft-deleted store');
+
+                return ['ok' => true, 'message' => "Toko {$target->name} berhasil dihapus."];
+            });
+        } catch (\Throwable $e) {
+            Log::error('Gagal menghapus toko', [
+                'admin_id' => $adminId,
+                'target_store_id' => $store,
+                'error' => $e->getMessage(),
+            ]);
+
+            return redirect()->back()->with('error', 'Terjadi kesalahan saat menghapus toko.');
+        }
+
+        if (! $result['ok']) {
+            return redirect()->back()->with('error', $result['message']);
+        }
+
+        return redirect()->route('admin.stores.index')->with('success', $result['message']);
+    }
+
+    /**
+     * Pulihkan toko yang sebelumnya di-soft-delete dengan mempertahankan status verifikasi.
+     */
+    public function restore(int $store): RedirectResponse
+    {
+        $adminId = (int) Auth::id();
+
+        try {
+            $result = DB::transaction(function () use ($store, $adminId) {
+                $target = Store::onlyTrashed()
+                    ->with('user')
+                    ->whereKey($store)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $target->restore();
+
+                // Jangan otomatis mengaktifkan toko jika status verifikasi belum disetujui;
+                // pertahankan status nonaktif agar admin meninjau ulang sebelum mengaktifkan kembali.
+                if ($target->verification_status !== 'approved') {
+                    $target->is_active = false;
+                }
+                $target->save();
+
+                $this->recordStoreAudit(
+                    $adminId,
+                    $target,
+                    'restore_store',
+                    'success',
+                    "Restored soft-deleted store (verification={$target->verification_status}, is_active=" . ($target->is_active ? '1' : '0') . ')'
+                );
+
+                return ['ok' => true, 'name' => $target->name];
+            });
+        } catch (\Throwable $e) {
+            Log::error('Gagal memulihkan toko', [
+                'admin_id' => $adminId,
+                'target_store_id' => $store,
+                'error' => $e->getMessage(),
+            ]);
+
+            return redirect()->back()->with('error', 'Toko terhapus tidak ditemukan atau gagal dipulihkan.');
+        }
+
+        return redirect()->route('admin.stores.index', ['status' => 'trashed'])
+            ->with('success', "Toko {$result['name']} berhasil dipulihkan.");
+    }
+
+    /**
+     * Periksa apakah toko masih memiliki pesanan aktif, pembayaran tertunda, atau komplain aktif.
+     */
+    private function hasActiveTransactionsOrComplaints(Store $target): bool
+    {
+        $hasActiveOrders = Order::where('store_id', $target->id)
+            ->whereIn('status', ['pending', 'processing', 'shipped'])
+            ->exists();
+
+        if ($hasActiveOrders) {
+            return true;
+        }
+
+        $hasPendingPayments = Payment::whereHas('order', fn ($q) => $q->where('store_id', $target->id))
+            ->where('status', 'pending')
+            ->exists();
+
+        if ($hasPendingPayments) {
+            return true;
+        }
+
+        $hasPendingPaymentGroups = Order::where('store_id', $target->id)
+            ->whereHas('paymentGroup', fn ($q) => $q->where('status', 'pending'))
+            ->exists();
+
+        if ($hasPendingPaymentGroups) {
+            return true;
+        }
+
+        $hasActiveComplaints = Complaint::where('store_id', $target->id)
+            ->whereNotIn('status', ['resolved', 'rejected', 'cancelled'])
+            ->exists();
+
+        return $hasActiveComplaints;
+    }
+
+    /**
+     * Catat audit log aktivitas penghapusan dan pemulihan toko oleh admin.
+     */
+    private function recordStoreAudit(int $adminId, Store $store, string $action, string $status, ?string $notes = null): void
+    {
+        AdminAuditLog::create([
+            'admin_id' => $adminId,
+            'target_user_id' => $store->user_id,
+            'target_store_id' => $store->id,
+            'action' => $action,
+            'status' => $status,
+            'notes' => $notes,
+        ]);
+
+        Log::info('Admin store audit', [
+            'admin_id' => $adminId,
+            'target_store_id' => $store->id,
+            'target_user_id' => $store->user_id,
+            'action' => $action,
+            'status' => $status,
+            'timestamp' => now()->toIso8601String(),
+        ]);
     }
 }

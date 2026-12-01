@@ -181,11 +181,11 @@ class CheckoutController extends Controller
             $address = Address::where('user_id', $user->id)->findOrFail($addressId);
         }
 
-        // 2. Ekspedisi Kurir
-        $courierKey = $request->input('courier', config('shipping.default_courier', 'jnt'));
+        // 2. Konfigurasi Ekspedisi Kurir
+        $defaultCourierKey = $request->input('courier', config('shipping.default_courier', 'jnt'));
+        $shippingOptions = $request->input('shipping_options', []);
         $couriers = config('shipping.couriers', []);
-        $courier = $couriers[$courierKey] ?? reset($couriers);
-        $shippingCostPerStore = (float) ($courier['cost'] ?? 14000);
+        $defaultCourier = $couriers[$defaultCourierKey] ?? reset($couriers);
 
         // 3. Ambil Item Terpilih di Keranjang
         $cart = $this->cartService->getOrCreateCart($user);
@@ -242,8 +242,10 @@ class CheckoutController extends Controller
                 $user,
                 $itemsByStore,
                 $address,
-                $courier,
-                $shippingCostPerStore,
+                $couriers,
+                $defaultCourier,
+                $defaultCourierKey,
+                $shippingOptions,
                 $voucher,
                 $totalSubtotal,
                 $totalDiscount,
@@ -256,6 +258,57 @@ class CheckoutController extends Controller
 
                 foreach ($itemsByStore as $storeId => $storeItems) {
                     $currentIndex++;
+
+                    // Lock toko untuk mencegah race condition penghapusan/penonaktifan toko saat checkout
+                    $storeModel = Store::whereKey($storeId)
+                        ->whereNull('deleted_at')
+                        ->where('is_active', true)
+                        ->where('verification_status', 'approved')
+                        ->lockForUpdate()
+                        ->first();
+
+                    if (! $storeModel) {
+                        throw new \RuntimeException('Toko tidak tersedia, telah dihapus, atau sedang dinonaktifkan.');
+                    }
+
+                    // Tentukan metode pengiriman per toko (validasi penuh di server)
+                    $chosenOption = is_array($shippingOptions) && array_key_exists($storeId, $shippingOptions)
+                        ? (string) $shippingOptions[$storeId]
+                        : (string) $defaultCourierKey;
+
+                    if ($chosenOption === 'seller_delivery') {
+                        if (! $storeModel->supportsSellerDeliveryForCity($address->city)) {
+                            throw new \RuntimeException("Pengantaran langsung tidak tersedia untuk alamat Anda pada toko {$storeModel->name}.");
+                        }
+
+                        $storeShippingCost = max(0, (float) $storeModel->seller_delivery_fee);
+                        $shippingMethod = 'seller_delivery';
+                        $shippingEstimate = $storeModel->seller_delivery_estimate_label ?? '1-3 jam';
+                        $shippingSnapshot = [
+                            'method' => 'seller_delivery',
+                            'fee' => $storeShippingCost,
+                            'estimate' => $shippingEstimate,
+                            'areas' => $storeModel->seller_delivery_areas ?? [],
+                            'note' => $storeModel->seller_delivery_note,
+                        ];
+                        $shipmentCourierName = 'Diantar Penjual';
+                        $shipmentServiceType = 'SELLER_DELIVERY';
+                    } else {
+                        $selectedCourier = $couriers[$chosenOption] ?? $defaultCourier;
+                        $storeShippingCost = (float) ($selectedCourier['cost'] ?? 14000);
+                        $shippingMethod = 'courier';
+                        $shippingEstimate = $selectedCourier['etd'] ?? '1-3 hari';
+                        $shippingSnapshot = [
+                            'method' => 'courier',
+                            'code' => $selectedCourier['code'] ?? $chosenOption,
+                            'name' => $selectedCourier['name'] ?? 'Kurir Reguler',
+                            'service' => $selectedCourier['service'] ?? 'REG',
+                            'fee' => $storeShippingCost,
+                            'estimate' => $shippingEstimate,
+                        ];
+                        $shipmentCourierName = $selectedCourier['name'] ?? 'Kurir Reguler';
+                        $shipmentServiceType = $selectedCourier['service'] ?? 'REG';
+                    }
 
                     // Subtotal produk toko ini
                     $storeSubtotal = $storeItems->sum(fn ($item) => CartService::getItemUnitPrice($item) * $item->quantity);
@@ -272,11 +325,10 @@ class CheckoutController extends Controller
                         $storeDiscount = 0;
                     }
 
-                    $storeFinal = max(0, $storeSubtotal + $shippingCostPerStore - $storeDiscount);
+                    $storeFinal = max(0, $storeSubtotal + $storeShippingCost - $storeDiscount);
 
                     // Hitung Snapshot Komisi Marketplace (Persentase Efektif Toko atau Global Platform)
-                    $storeModel = $storeItems->first()?->product?->store ?? Store::find($storeId);
-                    $commissionPercent = $storeModel ? $storeModel->effective_commission_percent : (float) PlatformSetting::get('commission_percent', 5.0);
+                    $commissionPercent = $storeModel->effective_commission_percent;
                     $commissionAmount = round($storeSubtotal * ($commissionPercent / 100), 2);
                     $sellerNet = round($storeSubtotal - $commissionAmount, 2);
 
@@ -285,14 +337,17 @@ class CheckoutController extends Controller
 
                     $recipientAddressText = "{$address->recipient_name} ({$address->phone_number})\n{$address->full_address}, {$address->city}, {$address->province} {$address->postal_code}";
 
-                    // Buat Record Order dengan Snapshot Komisi
+                    // Buat Record Order dengan Snapshot Komisi & Pengiriman
                     $order = Order::create([
                         'invoice_number' => $invoiceNumber,
                         'user_id' => $user->id,
                         'store_id' => $storeId,
                         'voucher_id' => $voucher?->id,
                         'total_amount' => $storeSubtotal,
-                        'shipping_cost' => $shippingCostPerStore,
+                        'shipping_cost' => $storeShippingCost,
+                        'shipping_method' => $shippingMethod,
+                        'shipping_estimate' => $shippingEstimate,
+                        'shipping_snapshot' => $shippingSnapshot,
                         'discount_amount' => $storeDiscount,
                         'final_amount' => $storeFinal,
                         'commission_percent' => $commissionPercent,
@@ -334,11 +389,10 @@ class CheckoutController extends Controller
                     ]);
 
                     // Buat Record Shipment (status: pending)
-                    $recipientAddressText = "{$address->recipient_name} ({$address->phone_number})\n{$address->full_address}, {$address->city}, {$address->province} {$address->postal_code}";
                     Shipment::create([
                         'order_id' => $order->id,
-                        'courier_name' => $courier['name'] ?? 'Kurir Reguler',
-                        'service_type' => $courier['service'] ?? 'REG',
+                        'courier_name' => $shipmentCourierName,
+                        'service_type' => $shipmentServiceType,
                         'tracking_number' => null,
                         'shipment_status' => 'pending',
                         'recipient_address' => $recipientAddressText,

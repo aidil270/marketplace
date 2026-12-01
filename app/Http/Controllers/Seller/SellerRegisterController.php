@@ -21,7 +21,18 @@ class SellerRegisterController extends Controller
     {
         $user = auth()->user();
 
+        // Jika toko sudah pernah dihapus oleh admin, tolak pembuatan toko baru
+        if ($user->store()->withTrashed()->whereNotNull('deleted_at')->exists()) {
+            return redirect()->route('home')
+                ->with('error', 'Toko Anda telah dihapus oleh administrator. Hubungi admin untuk pemulihan toko.');
+        }
+
         // Jika sudah memiliki toko, langsung arahkan ke dashboard penjual
+        if ($user->store()->withTrashed()->whereNotNull('deleted_at')->exists()) {
+            return redirect()->route('home')
+                ->with('error', 'Toko Anda telah dihapus oleh administrator. Hubungi admin untuk pemulihan toko.');
+        }
+
         if ($user->store) {
             return redirect()->route('seller.dashboard');
         }
@@ -35,6 +46,11 @@ class SellerRegisterController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $user = auth()->user();
+
+        if ($user->store()->withTrashed()->whereNotNull('deleted_at')->exists()) {
+            return redirect()->route('home')
+                ->with('error', 'Toko Anda telah dihapus oleh administrator. Hubungi admin untuk pemulihan toko.');
+        }
 
         if ($user->store) {
             return redirect()->route('seller.dashboard');

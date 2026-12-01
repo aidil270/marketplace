@@ -7,11 +7,12 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Store extends Model
 {
     /** @use HasFactory<StoreFactory> */
-    use HasFactory;
+    use HasFactory, SoftDeletes;
 
     protected $fillable = [
         'user_id',
@@ -30,11 +31,21 @@ class Store extends Model
         'verified_at',
         'verified_by',
         'rejection_reason',
+        'seller_delivery_enabled',
+        'seller_delivery_fee',
+        'seller_delivery_areas',
+        'seller_delivery_estimate_min',
+        'seller_delivery_estimate_max',
+        'seller_delivery_estimate_unit',
+        'seller_delivery_note',
     ];
 
     protected $attributes = [
         'is_active' => true,
         'verification_status' => 'pending',
+        'seller_delivery_enabled' => false,
+        'seller_delivery_fee' => 0,
+        'seller_delivery_estimate_unit' => 'jam',
     ];
 
     protected function casts(): array
@@ -43,6 +54,11 @@ class Store extends Model
             'is_active' => 'boolean',
             'verified_at' => 'datetime',
             'custom_commission_percent' => 'decimal:2',
+            'seller_delivery_enabled' => 'boolean',
+            'seller_delivery_fee' => 'decimal:2',
+            'seller_delivery_areas' => 'array',
+            'seller_delivery_estimate_min' => 'integer',
+            'seller_delivery_estimate_max' => 'integer',
         ];
     }
 
@@ -81,6 +97,51 @@ class Store extends Model
     public function isRejected(): bool
     {
         return $this->verification_status === 'rejected';
+    }
+
+    public function supportsSellerDelivery(): bool
+    {
+        return ! $this->trashed()
+            && $this->is_active
+            && $this->isApproved()
+            && (bool) $this->seller_delivery_enabled;
+    }
+
+    public function supportsSellerDeliveryForCity(?string $city): bool
+    {
+        if (! $this->supportsSellerDelivery() || ! $city) {
+            return false;
+        }
+
+        $normalizedTarget = mb_strtolower(trim($city));
+        if ($normalizedTarget === '') {
+            return false;
+        }
+
+        $areas = is_array($this->seller_delivery_areas) ? $this->seller_delivery_areas : [];
+
+        foreach ($areas as $area) {
+            if (mb_strtolower(trim((string) $area)) === $normalizedTarget) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function getSellerDeliveryEstimateLabelAttribute(): ?string
+    {
+        if (! $this->seller_delivery_estimate_min || ! $this->seller_delivery_estimate_max) {
+            return null;
+        }
+
+        $unit = $this->seller_delivery_estimate_unit ?: 'jam';
+
+        if ($this->seller_delivery_estimate_min === $this->seller_delivery_estimate_max) {
+            return "{$this->seller_delivery_estimate_min} {$unit}";
+        }
+
+        return "{$this->seller_delivery_estimate_min}-{$this->seller_delivery_estimate_max} {$unit}";
     }
 
     public function products(): HasMany

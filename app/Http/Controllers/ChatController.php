@@ -109,9 +109,11 @@ class ChatController extends Controller
             'order_id' => 'nullable|integer',
         ]);
 
-        $store = Store::find($validated['store_id']);
+        $store = Store::where('is_active', true)
+            ->where('verification_status', 'approved')
+            ->find($validated['store_id']);
         if (!$store) {
-            abort(404, 'Toko tidak ditemukan.');
+            abort(404, 'Toko tidak ditemukan atau sedang tidak aktif.');
         }
 
         // Cegah chat toko milik sendiri

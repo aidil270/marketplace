@@ -4,6 +4,7 @@ use App\Http\Controllers\AddressController;
 use App\Http\Controllers\Admin\AdminCommissionController;
 use App\Http\Controllers\Admin\AdminComplaintController;
 use App\Http\Controllers\Admin\AdminDashboardController;
+use App\Http\Controllers\Admin\AdminOrderController;
 use App\Http\Controllers\Admin\AdminPlatformReviewController;
 use App\Http\Controllers\Admin\AdminStoreController;
 use App\Http\Controllers\Admin\AdminUserController;
@@ -134,6 +135,7 @@ Route::middleware(['auth', 'seller'])->prefix('penjual')->name('seller.')->group
     // 2. Pengaturan Profil Toko
     Route::get('/toko', [SellerStoreController::class, 'edit'])->name('store.edit');
     Route::put('/toko', [SellerStoreController::class, 'update'])->name('store.update');
+    Route::put('/toko/pengantaran', [SellerStoreController::class, 'updateDelivery'])->name('store.delivery.update');
     Route::patch('/toko/ajukan-ulang', [SellerStoreController::class, 'reapply'])->name('store.reapply');
 
     // 3. Manajemen Produk Toko
@@ -150,6 +152,9 @@ Route::middleware(['auth', 'seller'])->prefix('penjual')->name('seller.')->group
     // 4. Manajemen Pesanan Toko
     Route::get('/pesanan', [SellerOrderController::class, 'index'])->name('orders.index');
     Route::post('/pesanan/{order_number}/kirim', [SellerOrderController::class, 'ship'])->where('order_number', '[A-Za-z0-9\/_-]+')->name('orders.ship');
+    Route::post('/pesanan/{order_number}/mulai-antar', [SellerOrderController::class, 'startDelivery'])->where('order_number', '[A-Za-z0-9\/_-]+')->name('orders.start-delivery');
+    Route::post('/pesanan/{order_number}/sudah-diantar', [SellerOrderController::class, 'markDelivered'])->where('order_number', '[A-Za-z0-9\/_-]+')->name('orders.mark-delivered');
+    Route::post('/pesanan/{order_number}/hubungi-pembeli', [SellerOrderController::class, 'contactBuyer'])->where('order_number', '[A-Za-z0-9\/_-]+')->name('orders.contact-buyer');
     Route::get('/pesanan/{order_number}', [SellerOrderController::class, 'show'])->where('order_number', '[A-Za-z0-9\/_-]+')->name('orders.show');
 
     // 5. Laporan Penjualan Toko
@@ -176,6 +181,8 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
 
     // 2. Kelola Pengguna
     Route::get('/pengguna', [AdminUserController::class, 'index'])->name('users.index');
+    Route::get('/pengguna/tambah', [AdminUserController::class, 'create'])->name('users.create');
+    Route::post('/pengguna', [AdminUserController::class, 'store'])->name('users.store');
     Route::get('/pengguna/{user}', [AdminUserController::class, 'show'])->name('users.show');
     Route::patch('/pengguna/{user}/toggle-status', [AdminUserController::class, 'toggleStatus'])->name('users.toggle-status');
     Route::delete('/pengguna/{user}', [AdminUserController::class, 'destroy'])->name('users.destroy');
@@ -188,10 +195,13 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::patch('/toko/{store}/approve', [AdminStoreController::class, 'approve'])->name('stores.approve');
     Route::patch('/toko/{store}/reject', [AdminStoreController::class, 'reject'])->name('stores.reject');
     Route::patch('/toko/{store}/commission', [AdminStoreController::class, 'updateCommission'])->name('stores.update-commission');
+    Route::delete('/toko/{store}', [AdminStoreController::class, 'destroy'])->name('stores.destroy');
+    Route::patch('/toko/{store}/pulihkan', [AdminStoreController::class, 'restore'])->name('stores.restore');
 
     // 4. Komisi Platform
     Route::get('/komisi', [AdminCommissionController::class, 'index'])->name('commissions.index');
     Route::put('/komisi/global', [AdminCommissionController::class, 'updateGlobalSetting'])->name('commissions.update-global');
+    Route::get('/pesanan/{order}', [AdminOrderController::class, 'show'])->name('orders.show');
 
     // 5. Mediasi Komplain & Sengketa
     Route::get('/komplain', [AdminComplaintController::class, 'index'])->name('complaints.index');

@@ -34,7 +34,7 @@
                 <span class="text-xs font-mono text-slate-400 font-bold uppercase tracking-wider">No. Pesanan: {{ $order->invoice_number }}</span>
                 <div class="flex items-center gap-3">
                     <h2 class="text-lg font-extrabold text-slate-900 font-heading">
-                        {{ $statusLabels[$order->status] ?? ucfirst($order->status) }}
+                        {{ $order->status_label }}
                     </h2>
                     <span class="px-2.5 py-0.5 rounded-full text-xs font-bold border {{ $statusColors[$order->status] ?? 'bg-slate-100 text-slate-800 border-slate-200' }}">
                         {{ strtoupper($order->status) }}
@@ -106,28 +106,86 @@
                 </div>
             </div>
 
-            <!-- Kurir & Pelacakan -->
+            <!-- Kurir & Pelacakan / Pengantaran Langsung -->
             <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-2">
                 <h3 class="text-xs font-bold text-slate-800 uppercase tracking-wide flex items-center gap-2 border-b border-slate-100 pb-2 font-heading">
                     <svg class="w-4 h-4 text-secondary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/></svg>
                     Informasi Pengiriman
                 </h3>
-                <div class="text-xs space-y-2 text-slate-700 pt-1">
-                    <div class="flex justify-between">
-                        <span class="text-slate-500">Kurir:</span>
-                        <span class="font-bold text-slate-900">{{ $order->shipment->courier_name ?? 'Kurir' }} ({{ $order->shipment->service_type ?? 'REG' }})</span>
+                @if ($order->isSellerDelivery())
+                    <div class="text-xs space-y-2 text-slate-700 pt-1">
+                        <div class="flex justify-between gap-2">
+                            <span class="text-slate-500">Metode:</span>
+                            <span class="font-bold text-emerald-700">Diantar Langsung oleh Penjual</span>
+                        </div>
+                        <div class="flex justify-between gap-2">
+                            <span class="text-slate-500">Toko Pengantar:</span>
+                            <span class="font-semibold text-slate-900">{{ $order->store->name ?? 'Toko' }}</span>
+                        </div>
+                        <div class="flex justify-between gap-2">
+                            <span class="text-slate-500">Biaya Pengantaran:</span>
+                            <span class="font-bold text-slate-900 tabular-price">{{ (float) $order->shipping_cost <= 0 ? 'Gratis (Rp 0)' : 'Rp ' . number_format($order->shipping_cost, 0, ',', '.') }}</span>
+                        </div>
+                        <div class="flex justify-between gap-2">
+                            <span class="text-slate-500">Estimasi:</span>
+                            <span class="font-semibold text-slate-800">{{ $order->shipping_estimate ?? '-' }}</span>
+                        </div>
+                        <div class="flex justify-between gap-2">
+                            <span class="text-slate-500">Status Pengantaran:</span>
+                            <span class="font-bold text-secondary text-right">{{ $order->status_label }}</span>
+                        </div>
                     </div>
-                    <div class="flex justify-between">
-                        <span class="text-slate-500">Nomor Resi:</span>
-                        <span class="font-mono font-bold text-secondary">{{ $order->shipment->tracking_number ?? 'Belum tersedia' }}</span>
+                @else
+                    <div class="text-xs space-y-2 text-slate-700 pt-1">
+                        <div class="flex justify-between">
+                            <span class="text-slate-500">Kurir:</span>
+                            <span class="font-bold text-slate-900">{{ $order->shipment->courier_name ?? 'Kurir' }} ({{ $order->shipment->service_type ?? 'REG' }})</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-500">Nomor Resi:</span>
+                            <span class="font-mono font-bold text-secondary">{{ $order->shipment->tracking_number ?? 'Belum tersedia' }}</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-500">Status Kirim:</span>
+                            <span class="font-semibold text-slate-800">{{ ucfirst($order->shipment->shipment_status ?? 'pending') }}</span>
+                        </div>
                     </div>
-                    <div class="flex justify-between">
-                        <span class="text-slate-500">Status Kirim:</span>
-                        <span class="font-semibold text-slate-800">{{ ucfirst($order->shipment->shipment_status ?? 'pending') }}</span>
+                @endif
+            </div>
+        </div>
+
+        @if ($order->isSellerDelivery())
+            <!-- Timeline Pengantaran Langsung -->
+            <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
+                <h3 class="text-xs font-bold text-slate-800 uppercase tracking-wide font-heading">Timeline Pengantaran Langsung</h3>
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+                    <div class="p-3 rounded-xl border {{ $order->status !== 'cancelled' ? 'border-emerald-200 bg-emerald-50/50' : 'border-slate-200 bg-slate-50' }}">
+                        <div class="font-bold text-slate-900">1. Pesanan Dibuat</div>
+                        <div class="text-[11px] text-slate-500 mt-0.5">{{ $order->created_at->format('d M Y, H:i') }}</div>
+                    </div>
+                    <div class="p-3 rounded-xl border {{ in_array($order->status, ['processing', 'shipped', 'completed']) ? 'border-emerald-200 bg-emerald-50/50' : 'border-slate-200 bg-slate-50' }}">
+                        <div class="font-bold text-slate-900">2. Sedang Diproses</div>
+                        <div class="text-[11px] text-slate-500 mt-0.5">{{ $order->payment?->paid_at ? $order->payment->paid_at->format('d M Y, H:i') : 'Menunggu pembayaran' }}</div>
+                    </div>
+                    <div class="p-3 rounded-xl border {{ $order->delivery_started_at ? 'border-emerald-200 bg-emerald-50/50' : 'border-slate-200 bg-slate-50' }}">
+                        <div class="font-bold text-slate-900">3. Diantar Penjual</div>
+                        <div class="text-[11px] text-slate-500 mt-0.5">
+                            @if ($order->seller_delivered_at)
+                                Tiba: {{ $order->seller_delivered_at->format('d M Y, H:i') }}
+                            @elseif ($order->delivery_started_at)
+                                Mulai: {{ $order->delivery_started_at->format('d M Y, H:i') }}
+                            @else
+                                Belum dimulai
+                            @endif
+                        </div>
+                    </div>
+                    <div class="p-3 rounded-xl border {{ $order->status === 'completed' ? 'border-emerald-200 bg-emerald-50/50' : 'border-slate-200 bg-slate-50' }}">
+                        <div class="font-bold text-slate-900">4. Pesanan Selesai</div>
+                        <div class="text-[11px] text-slate-500 mt-0.5">{{ $order->completed_at ? $order->completed_at->format('d M Y, H:i') : 'Menunggu konfirmasi' }}</div>
                     </div>
                 </div>
             </div>
-        </div>
+        @endif
 
         <!-- 3. Rincian Produk Dipesan -->
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
