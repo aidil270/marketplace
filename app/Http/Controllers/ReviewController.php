@@ -7,6 +7,7 @@ use App\Models\OrderItem;
 use App\Models\Review;
 use App\Models\ReviewImage;
 use App\Notifications\NewReviewNotification;
+use App\Services\PublicMediaService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -104,10 +105,10 @@ class ReviewController extends Controller
         // Upload foto opsional (maks 3 file)
         if ($request->hasFile('photos')) {
             foreach ($request->file('photos') as $photo) {
-                $path = $photo->store('reviews', 'public');
+                $path = PublicMediaService::storePublicImage($photo, 'reviews');
                 ReviewImage::create([
                     'review_id' => $review->id,
-                    'image_path' => '/storage/' . $path,
+                    'image_path' => $path,
                 ]);
             }
         }
@@ -192,10 +193,10 @@ class ReviewController extends Controller
             $availableSlots = max(0, 3 - $existingCount);
 
             foreach (array_slice($request->file('photos'), 0, $availableSlots) as $photo) {
-                $path = $photo->store('reviews', 'public');
+                $path = PublicMediaService::storePublicImage($photo, 'reviews');
                 ReviewImage::create([
                     'review_id' => $review->id,
-                    'image_path' => '/storage/' . $path,
+                    'image_path' => $path,
                 ]);
             }
         }

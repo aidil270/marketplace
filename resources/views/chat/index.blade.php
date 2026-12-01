@@ -84,8 +84,12 @@
                                class="flex items-start gap-3 p-4 hover:bg-neutral-50 transition-colors duration-150 {{ $isActive ? 'bg-emerald-50/70 border-l-4 border-emerald-600' : '' }}"
                                @click="selectConversation({{ $conv->id }})">
                                 <div class="relative shrink-0">
-                                    <div class="w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-base border border-emerald-200">
-                                        {{ strtoupper(substr($conv->store->name ?? 'T', 0, 1)) }}
+                                    <div class="w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-base border border-emerald-200 overflow-hidden">
+                                        @if ($conv->store?->logo_url)
+                                            <img src="{{ $conv->store->logo_url }}" alt="{{ $conv->store->name }}" class="w-full h-full object-cover">
+                                        @else
+                                            {{ strtoupper(substr($conv->store->name ?? 'T', 0, 1)) }}
+                                        @endif
                                     </div>
                                     @if($unreadCount > 0)
                                         <span class="absolute -top-1 -right-1 bg-rose-500 text-white text-[11px] font-bold rounded-full h-5 min-w-[20px] px-1 flex items-center justify-center border-2 border-white">
@@ -148,8 +152,12 @@
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
                                     </svg>
                                 </button>
-                                <div class="w-10 h-10 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-sm border border-emerald-200">
-                                    {{ strtoupper(substr($activeConversation->store->name ?? 'T', 0, 1)) }}
+                                <div class="w-10 h-10 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-sm border border-emerald-200 overflow-hidden">
+                                    @if ($activeConversation->store?->logo_url)
+                                        <img src="{{ $activeConversation->store->logo_url }}" alt="{{ $activeConversation->store->name }}" class="w-full h-full object-cover">
+                                    @else
+                                        {{ strtoupper(substr($activeConversation->store->name ?? 'T', 0, 1)) }}
+                                    @endif
                                 </div>
                                 <div>
                                     <div class="flex items-center gap-2">

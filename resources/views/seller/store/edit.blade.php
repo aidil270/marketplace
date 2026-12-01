@@ -24,15 +24,15 @@
         <!-- Card Toko Overview -->
         <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
             <div class="relative h-40 bg-gradient-to-r from-secondary to-primary flex items-end p-6">
-                @if ($store->banner)
-                    <img src="{{ $store->banner }}" alt="{{ $store->name }}" class="absolute inset-0 w-full h-full object-cover">
+                @if ($store->banner_url)
+                    <img src="{{ $store->banner_url }}" alt="{{ $store->name }}" class="absolute inset-0 w-full h-full object-cover">
                     <div class="absolute inset-0 bg-black/40"></div>
                 @endif
                 <div class="relative z-10 flex items-center justify-between w-full">
                     <div class="flex items-center gap-4">
                         <div class="w-16 h-16 rounded-2xl bg-white shadow-md border-2 border-white overflow-hidden flex items-center justify-center font-black text-secondary text-2xl">
-                            @if ($store->logo)
-                                <img src="{{ $store->logo }}" alt="{{ $store->name }}" class="w-full h-full object-cover">
+                            @if ($store->logo_url)
+                                <img src="{{ $store->logo_url }}" alt="{{ $store->name }}" class="w-full h-full object-cover">
                             @else
                                 {{ strtoupper(substr($store->name, 0, 1)) }}
                             @endif

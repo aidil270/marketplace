@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\PublicMediaService;
 use Database\Factories\StoreFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -60,6 +61,16 @@ class Store extends Model
             'seller_delivery_estimate_min' => 'integer',
             'seller_delivery_estimate_max' => 'integer',
         ];
+    }
+
+    public function getLogoUrlAttribute(): ?string
+    {
+        return PublicMediaService::url($this->logo);
+    }
+
+    public function getBannerUrlAttribute(): ?string
+    {
+        return PublicMediaService::url($this->banner);
     }
 
     /**

@@ -32,12 +32,14 @@ class ComplaintEvidenceController extends Controller
             abort(403, 'Anda tidak memiliki hak untuk melihat bukti berkas ini.');
         }
 
-        // Cek keberadaan file di private disk
-        if (! Storage::disk('local')->exists($evidence->file_path)) {
+        // Cek keberadaan file di private disk (atau fallback ke local disk untuk berkas lama)
+        $diskName = Storage::disk('private')->exists($evidence->file_path) ? 'private' : 'local';
+
+        if (! Storage::disk($diskName)->exists($evidence->file_path)) {
             abort(404, 'File bukti tidak ditemukan di penyimpanan server.');
         }
 
-        return Storage::disk('local')->response(
+        return Storage::disk($diskName)->response(
             $evidence->file_path,
             $evidence->original_filename,
             [

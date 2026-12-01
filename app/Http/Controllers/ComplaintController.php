@@ -146,14 +146,14 @@ class ComplaintController extends Controller
                 'status' => 'open',
             ]);
 
-            // Simpan file bukti ke penyimpanan privat (local disk)
+            // Simpan file bukti ke penyimpanan privat (private disk)
             if ($request->hasFile('evidences')) {
                 foreach ($request->file('evidences') as $file) {
                     $originalName = $file->getClientOriginalName();
                     $mimeType = $file->getClientMimeType() ?: $file->getMimeType();
                     $fileSize = $file->getSize();
 
-                    $storedPath = $file->store("complaints/{$complaint->id}", 'local');
+                    $storedPath = $file->store("complaints/{$complaint->id}", 'private');
 
                     $complaint->evidences()->create([
                         'uploaded_by' => $user->id,

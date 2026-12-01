@@ -13,8 +13,8 @@
         <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div class="flex items-center gap-4">
                 <div class="w-14 h-14 rounded-2xl bg-slate-100 border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center font-black text-2xl text-primary font-heading">
-                    @if ($store->logo)
-                        <img src="{{ $store->logo }}" alt="{{ $store->name }}" class="w-full h-full object-cover">
+                    @if ($store->logo_url)
+                        <img src="{{ $store->logo_url }}" alt="{{ $store->name }}" class="w-full h-full object-cover">
                     @else
                         {{ strtoupper(substr($store->name, 0, 1)) }}
                     @endif

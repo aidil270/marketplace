@@ -5,10 +5,12 @@ namespace App\Http\Controllers\Seller;
 use App\Http\Controllers\Controller;
 use App\Models\Role;
 use App\Models\Store;
+use App\Services\PublicMediaService;
 use App\Services\StoreService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -70,13 +72,30 @@ class SellerRegisterController extends Controller
         // Upload logo jika ada
         $logoUrl = null;
         if ($request->hasFile('logo')) {
-            $path = $request->file('logo')->store('stores/logos', 'public');
-            $logoUrl = '/storage/'.$path;
+            try {
+                $logoUrl = PublicMediaService::storePublicImage($request->file('logo'), 'stores/logos');
+            } catch (\Throwable $e) {
+                Log::error('Gagal mengunggah logo saat pendaftaran toko: ' . $e->getMessage(), [
+                    'user_id' => $user->id,
+                ]);
+
+                return back()
+                    ->withInput()
+                    ->withErrors(['logo' => 'Gagal mengunggah logo toko. Silakan coba lagi.']);
+            }
         }
 
-        DB::transaction(function () use ($user, $validated, $logoUrl) {
-            app(StoreService::class)->createStoreForUser($user, $validated, $logoUrl);
-        });
+        try {
+            DB::transaction(function () use ($user, $validated, $logoUrl) {
+                app(StoreService::class)->createStoreForUser($user, $validated, $logoUrl);
+            });
+        } catch (\Throwable $e) {
+            if ($logoUrl !== null) {
+                PublicMediaService::deletePublicFile($logoUrl);
+            }
+
+            throw $e;
+        }
 
         return redirect()->route('seller.dashboard')
             ->with('success', 'Selamat! Toko Anda berhasil dibuat. Selamat berjualan di TokoKu!');

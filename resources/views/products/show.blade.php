@@ -255,8 +255,12 @@
         <!-- 3. Store Info Banner -->
         <div class="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-6">
             <div class="flex items-center gap-4">
-                <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-tr from-primary to-secondary text-white flex items-center justify-center font-black text-xl shadow-md shrink-0">
-                    {{ strtoupper(substr($product->store->name, 0, 1)) }}
+                <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-tr from-primary to-secondary text-white flex items-center justify-center font-black text-xl shadow-md shrink-0 overflow-hidden">
+                    @if ($product->store->logo_url)
+                        <img src="{{ $product->store->logo_url }}" alt="{{ $product->store->name }}" class="w-full h-full object-cover">
+                    @else
+                        {{ strtoupper(substr($product->store->name, 0, 1)) }}
+                    @endif
                 </div>
                 <div>
                     <div class="flex items-center gap-2">

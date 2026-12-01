@@ -43,8 +43,8 @@
                 @endphp
                 <div class="p-4 mx-3 my-3 bg-slate-800/80 rounded-xl flex items-center gap-3 border border-slate-700/60">
                     <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-secondary to-primary text-white font-black text-base flex items-center justify-center shrink-0 shadow overflow-hidden">
-                        @if ($store && $store->logo)
-                            <img src="{{ $store->logo }}" alt="{{ $store->name }}" class="w-full h-full object-cover">
+                        @if ($store && $store->logo_url)
+                            <img src="{{ $store->logo_url }}" alt="{{ $store->name }}" class="w-full h-full object-cover">
                         @else
                             {{ strtoupper(substr($store->name ?? 'T', 0, 1)) }}
                         @endif

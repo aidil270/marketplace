@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\PublicMediaService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -23,6 +24,11 @@ class ProductImage extends Model
             'is_primary' => 'boolean',
             'sort_order' => 'integer',
         ];
+    }
+
+    public function getImagePathAttribute(?string $value): ?string
+    {
+        return PublicMediaService::url($value);
     }
 
     public function product(): BelongsTo

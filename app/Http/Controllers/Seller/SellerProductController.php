@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductImage;
 use App\Models\ProductVariant;
+use App\Services\PublicMediaService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -116,9 +117,9 @@ class SellerProductController extends Controller
             // Simpan foto-foto produk (maksimal 8)
             if ($request->hasFile('images')) {
                 foreach ($request->file('images') as $index => $imageFile) {
-                    $path = $imageFile->store('products', 'public');
+                    $path = PublicMediaService::storePublicImage($imageFile, 'products');
                     $product->images()->create([
-                        'image_path' => '/storage/'.$path,
+                        'image_path' => $path,
                         'is_primary' => ($index === 0),
                         'sort_order' => $index,
                     ]);
@@ -209,10 +210,10 @@ class SellerProductController extends Controller
                     if ($currentCount >= 8) {
                         break;
                     }
-                    $path = $img->store('products', 'public');
+                    $path = PublicMediaService::storePublicImage($img, 'products');
                     $isPrimary = (! $hasPrimary && $i === 0);
                     $product->images()->create([
-                        'image_path' => '/storage/'.$path,
+                        'image_path' => $path,
                         'is_primary' => $isPrimary,
                         'sort_order' => $currentCount + $i,
                     ]);
@@ -298,10 +299,7 @@ class SellerProductController extends Controller
         $wasPrimary = $image->is_primary;
 
         // Hapus file fisik dari storage jika ada
-        if ($image->image_path && Str::startsWith($image->image_path, '/storage/')) {
-            $relativePath = Str::after($image->image_path, '/storage/');
-            Storage::disk('public')->delete($relativePath);
-        }
+        PublicMediaService::deletePublicFile($image->image_path);
 
         $image->delete();
 
@@ -356,10 +354,7 @@ class SellerProductController extends Controller
 
         // Belum pernah dipesan: hapus permanen beserta fotonya
         foreach ($product->images as $img) {
-            if ($img->image_path && Str::startsWith($img->image_path, '/storage/')) {
-                $relativePath = Str::after($img->image_path, '/storage/');
-                Storage::disk('public')->delete($relativePath);
-            }
+            PublicMediaService::deletePublicFile($img->image_path);
             $img->delete();
         }
 

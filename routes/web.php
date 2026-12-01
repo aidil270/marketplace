@@ -21,6 +21,7 @@ use App\Http\Controllers\PaymentGroupController;
 use App\Http\Controllers\PlatformReviewController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\PublicStorageController;
 use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\Seller\SellerChatController;
 use App\Http\Controllers\Seller\SellerComplaintController;
@@ -35,6 +36,10 @@ use App\Http\Controllers\WishlistController;
 use Illuminate\Support\Facades\Route;
 
 // Katalog & Produk Pembeli (Publik)
+Route::get('/media/{path}', PublicStorageController::class)
+    ->where('path', '.*')
+    ->name('public.media');
+
 Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/produk', [ProductController::class, 'index'])->name('products.index');
 Route::get('/kategori/{slug}', [ProductController::class, 'category'])->name('products.category');

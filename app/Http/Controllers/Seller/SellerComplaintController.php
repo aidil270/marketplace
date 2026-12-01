@@ -119,7 +119,7 @@ class SellerComplaintController extends Controller
                     $mimeType = $file->getClientMimeType() ?: $file->getMimeType();
                     $fileSize = $file->getSize();
 
-                    $storedPath = $file->store("complaints/{$complaint->id}", 'local');
+                    $storedPath = $file->store("complaints/{$complaint->id}", 'private');
 
                     $complaint->evidences()->create([
                         'uploaded_by' => $user->id,

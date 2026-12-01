@@ -7,6 +7,7 @@ use App\Models\Address;
 use App\Models\Store;
 use App\Models\User;
 use App\Notifications\NewStorePendingNotification;
+use App\Services\PublicMediaService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -70,19 +71,48 @@ class SellerStoreController extends Controller
             'address' => $validated['address'] ?? null,
         ];
 
-        // Upload logo baru
-        if ($request->hasFile('logo')) {
-            $logoPath = $request->file('logo')->store('stores/logos', 'public');
-            $updateData['logo'] = '/storage/'.$logoPath;
+        $oldLogo = $store->logo;
+        $oldBanner = $store->banner;
+        $newLogo = null;
+        $newBanner = null;
+
+        try {
+            if ($request->hasFile('logo')) {
+                $newLogo = PublicMediaService::storePublicImage($request->file('logo'), 'stores/logos');
+                $updateData['logo'] = $newLogo;
+            }
+
+            if ($request->hasFile('banner')) {
+                $newBanner = PublicMediaService::storePublicImage($request->file('banner'), 'stores/banners');
+                $updateData['banner'] = $newBanner;
+            }
+
+            $store->update($updateData);
+        } catch (\Throwable $e) {
+            if ($newLogo !== null) {
+                PublicMediaService::deletePublicFile($newLogo);
+            }
+            if ($newBanner !== null) {
+                PublicMediaService::deletePublicFile($newBanner);
+            }
+
+            Log::error('Gagal memperbarui gambar profil toko: ' . $e->getMessage(), [
+                'store_id' => $store->id,
+                'user_id' => $user->id,
+            ]);
+
+            return redirect()->route('seller.store.edit')
+                ->withInput()
+                ->withErrors(['logo' => 'Gagal menyimpan gambar toko ke penyimpanan. Silakan coba lagi.']);
         }
 
-        // Upload banner baru
-        if ($request->hasFile('banner')) {
-            $bannerPath = $request->file('banner')->store('stores/banners', 'public');
-            $updateData['banner'] = '/storage/'.$bannerPath;
+        if ($newLogo !== null && $oldLogo && $oldLogo !== $newLogo) {
+            PublicMediaService::deletePublicFile($oldLogo);
         }
 
-        $store->update($updateData);
+        if ($newBanner !== null && $oldBanner && $oldBanner !== $newBanner) {
+            PublicMediaService::deletePublicFile($oldBanner);
+        }
 
         return redirect()->route('seller.store.edit')
             ->with('success', 'Informasi profil toko Anda berhasil diperbarui!');

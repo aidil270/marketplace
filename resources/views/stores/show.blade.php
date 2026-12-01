@@ -11,8 +11,8 @@
             <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
                 <!-- Banner Background -->
                 <div class="h-36 sm:h-48 relative bg-gradient-to-r from-secondary to-primary">
-                    @if ($store->banner)
-                        <img src="{{ $store->banner }}" alt="{{ $store->name }}" class="w-full h-full object-cover">
+                    @if ($store->banner_url)
+                        <img src="{{ $store->banner_url }}" alt="{{ $store->name }}" class="w-full h-full object-cover">
                         <div class="absolute inset-0 bg-slate-950/30"></div>
                     @endif
                 </div>
@@ -22,8 +22,8 @@
                     <div class="flex flex-col md:flex-row md:items-center justify-between gap-6 -mt-16 sm:-mt-20">
                         <div class="flex items-end gap-4">
                             <div class="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-white shadow-xl border-4 border-white overflow-hidden flex items-center justify-center font-black text-3xl text-secondary shrink-0 font-heading">
-                                @if ($store->logo)
-                                    <img src="{{ $store->logo }}" alt="{{ $store->name }}" class="w-full h-full object-cover">
+                                @if ($store->logo_url)
+                                    <img src="{{ $store->logo_url }}" alt="{{ $store->name }}" class="w-full h-full object-cover">
                                 @else
                                     {{ strtoupper(substr($store->name, 0, 1)) }}
                                 @endif

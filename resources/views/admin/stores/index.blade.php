@@ -120,8 +120,8 @@
                                     <td class="px-6 py-4">
                                         <div class="flex items-center gap-3">
                                             <div class="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center font-bold text-primary">
-                                                @if ($s->logo)
-                                                    <img src="{{ $s->logo }}" alt="{{ $s->name }}" class="w-full h-full object-cover">
+                                                @if ($s->logo_url)
+                                                    <img src="{{ $s->logo_url }}" alt="{{ $s->name }}" class="w-full h-full object-cover">
                                                 @else
                                                     {{ strtoupper(substr($s->name, 0, 1)) }}
                                                 @endif
