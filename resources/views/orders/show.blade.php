@@ -306,4 +306,6 @@
             </div>
         </div>
     </div>
+
+    <x-platform-review-modal :order="$order" />
 </x-app-layout>

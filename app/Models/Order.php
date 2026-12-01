@@ -92,6 +92,11 @@ class Order extends Model
         return $this->hasMany(Review::class);
     }
 
+    public function platformReview(): HasOne
+    {
+        return $this->hasOne(PlatformReview::class);
+    }
+
     public function complaint(): HasOne
     {
         return $this->hasOne(Complaint::class);

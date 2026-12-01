@@ -121,8 +121,17 @@ class ReviewController extends Controller
             Log::error('Gagal mengirim notifikasi ulasan baru: ' . $e->getMessage());
         }
 
-        return redirect()->route('orders.show', $order->id)
+        $allItemsReviewed = $order->items()->whereDoesntHave('review')->doesntExist();
+        $hasPlatformReview = $order->platformReview()->exists();
+
+        $redirect = redirect()->route('orders.show', $order->id)
             ->with('success', 'Terima kasih! Ulasan Anda berhasil dikirim.');
+
+        if ($allItemsReviewed && ! $hasPlatformReview) {
+            $redirect->with('show_platform_review_modal', true);
+        }
+
+        return $redirect;
     }
 
     /**

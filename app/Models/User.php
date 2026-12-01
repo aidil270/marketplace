@@ -88,6 +88,11 @@ class User extends Authenticatable
         return $this->hasMany(Review::class);
     }
 
+    public function platformReviews(): HasMany
+    {
+        return $this->hasMany(PlatformReview::class);
+    }
+
     public function complaints(): HasMany
     {
         return $this->hasMany(Complaint::class, 'buyer_id');

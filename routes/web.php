@@ -4,6 +4,7 @@ use App\Http\Controllers\AddressController;
 use App\Http\Controllers\Admin\AdminCommissionController;
 use App\Http\Controllers\Admin\AdminComplaintController;
 use App\Http\Controllers\Admin\AdminDashboardController;
+use App\Http\Controllers\Admin\AdminPlatformReviewController;
 use App\Http\Controllers\Admin\AdminStoreController;
 use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\CartController;
@@ -16,6 +17,7 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PaymentGroupController;
+use App\Http\Controllers\PlatformReviewController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReviewController;
@@ -80,6 +82,7 @@ Route::middleware('auth')->group(function () {
     // 6. Ulasan Produk Pesanan Selesai
     Route::get('/pesanan/{order}/ulasan/{orderItem}', [ReviewController::class, 'create'])->name('reviews.create');
     Route::post('/pesanan/{order}/ulasan/{orderItem}', [ReviewController::class, 'store'])->name('reviews.store');
+    Route::post('/pesanan/{order}/ulasan-pengalaman', [PlatformReviewController::class, 'store'])->name('platform-reviews.store');
     Route::get('/ulasan/{review}/edit', [ReviewController::class, 'edit'])->name('reviews.edit');
     Route::put('/ulasan/{review}', [ReviewController::class, 'update'])->name('reviews.update');
 
@@ -193,6 +196,10 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::get('/komplain/{complaint}', [AdminComplaintController::class, 'show'])->name('complaints.show');
     Route::post('/komplain/{complaint}/selesaikan', [AdminComplaintController::class, 'resolve'])->name('complaints.resolve');
     Route::post('/komplain/{complaint}/tolak', [AdminComplaintController::class, 'reject'])->name('complaints.reject');
+
+    // 6. Ulasan Pengalaman Berbelanja Marketplace (Read-Only)
+    Route::get('/ulasan-pengalaman', [AdminPlatformReviewController::class, 'index'])->name('platform-reviews.index');
+    Route::get('/ulasan-pengalaman/{platformReview}', [AdminPlatformReviewController::class, 'show'])->name('platform-reviews.show');
 });
 
 require __DIR__.'/auth.php';
