@@ -54,6 +54,7 @@ class Store extends Model
         return [
             'is_active' => 'boolean',
             'verified_at' => 'datetime',
+            'permanently_deleted_at' => 'datetime',
             'custom_commission_percent' => 'decimal:2',
             'seller_delivery_enabled' => 'boolean',
             'seller_delivery_fee' => 'decimal:2',
@@ -61,6 +62,11 @@ class Store extends Model
             'seller_delivery_estimate_min' => 'integer',
             'seller_delivery_estimate_max' => 'integer',
         ];
+    }
+
+    public function isPermanentlyDeleted(): bool
+    {
+        return $this->permanently_deleted_at !== null;
     }
 
     public function getLogoUrlAttribute(): ?string

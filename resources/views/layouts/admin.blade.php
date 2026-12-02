@@ -171,6 +171,58 @@
                         <span class="text-xs text-slate-400 font-mono hidden md:inline">
                             {{ now()->translatedFormat('l, d F Y') }}
                         </span>
+
+                        <!-- Dropdown Akun Admin -->
+                        <div class="relative" x-data="{ openAccount: false }" @click.outside="openAccount = false">
+                            <button
+                                type="button"
+                                @click="openAccount = !openAccount"
+                                class="flex items-center gap-2 pl-2 pr-2.5 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 transition text-sm font-semibold text-slate-700 min-h-[40px]"
+                                aria-expanded="false"
+                                aria-label="Menu Akun Admin"
+                            >
+                                <span class="w-7 h-7 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center shrink-0">
+                                    {{ strtoupper(substr(auth()->user()->name ?? 'A', 0, 1)) }}
+                                </span>
+                                <span class="hidden sm:inline max-w-[120px] truncate">{{ auth()->user()->name ?? 'Admin' }}</span>
+                                <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+                                </svg>
+                            </button>
+
+                            <div
+                                x-show="openAccount"
+                                x-transition
+                                x-cloak
+                                class="absolute right-0 mt-2 w-56 rounded-xl bg-white border border-slate-200 shadow-lg py-1.5 z-50"
+                            >
+                                <div class="px-3.5 py-2 border-b border-slate-100">
+                                    <p class="text-xs font-bold text-slate-900 truncate">{{ auth()->user()->name ?? 'Admin' }}</p>
+                                    <p class="text-[11px] text-slate-500 truncate">{{ auth()->user()->email ?? '' }}</p>
+                                </div>
+                                <a
+                                    href="{{ route('admin.account.password') }}"
+                                    class="flex items-center gap-2.5 px-3.5 py-2 text-sm text-slate-700 hover:bg-slate-50 hover:text-primary transition"
+                                >
+                                    <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                                    </svg>
+                                    <span>Ganti Password</span>
+                                </a>
+                                <form method="POST" action="{{ route('logout') }}">
+                                    @csrf
+                                    <button
+                                        type="submit"
+                                        class="w-full flex items-center gap-2.5 px-3.5 py-2 text-sm text-red-600 hover:bg-red-50 transition text-left"
+                                    >
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
+                                        </svg>
+                                        <span>Keluar</span>
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
                     </div>
                 </header>
 

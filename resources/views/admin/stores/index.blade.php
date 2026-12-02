@@ -24,6 +24,9 @@
         selectedStore: null,
         restoreModalOpen: false,
         selectedRestoreStore: null,
+        forceDeleteModalOpen: false,
+        selectedForceDeleteStore: null,
+        forceConfirmText: '',
         isSubmitting: false,
         openDeleteModal(store) {
             this.selectedStore = store;
@@ -34,6 +37,12 @@
             this.selectedRestoreStore = store;
             this.isSubmitting = false;
             this.restoreModalOpen = true;
+        },
+        openForceDeleteModal(store) {
+            this.selectedForceDeleteStore = store;
+            this.forceConfirmText = '';
+            this.isSubmitting = false;
+            this.forceDeleteModalOpen = true;
         }
     }">
         @if (session('success'))
@@ -195,6 +204,26 @@
                                                     class="px-2.5 py-1.5 rounded-lg text-[10px] font-bold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 transition"
                                                 >
                                                     Pulihkan Toko
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    @click="openForceDeleteModal({{ Js::from([
+                                                        'id' => $s->id,
+                                                        'name' => $s->name,
+                                                        'owner' => $s->user->name ?? '-',
+                                                        'products_count' => (int) ($s->physical_products_count ?? 0),
+                                                        'services_count' => (int) ($s->service_products_count ?? 0),
+                                                        'active_orders' => (int) ($s->active_orders_count ?? 0),
+                                                        'historical_orders' => (int) ($s->historical_orders_count ?? 0),
+                                                        'action' => route('admin.stores.force-destroy', $s->id),
+                                                    ]) }})"
+                                                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[10px] font-bold bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 transition"
+                                                    title="Hapus Permanen"
+                                                >
+                                                    <svg class="w-3.5 h-3.5 text-rose-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                                                    </svg>
+                                                    <span>Hapus Permanen</span>
                                                 </button>
                                             @else
                                                 @if ($s->verification_status === 'pending')
@@ -515,6 +544,104 @@
                     >
                         <span x-text="isSubmitting ? 'Memulihkan...' : 'Pulihkan Toko'"></span>
                     </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Modal Konfirmasi Hapus Permanen Toko -->
+        <div
+            x-show="forceDeleteModalOpen"
+            x-cloak
+            @keydown.escape.window="if (!isSubmitting) forceDeleteModalOpen = false"
+            class="fixed inset-0 z-50 flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="force-delete-store-modal-title"
+        >
+            <div x-show="forceDeleteModalOpen" @click="if (!isSubmitting) forceDeleteModalOpen = false" class="fixed inset-0 bg-slate-950/60 backdrop-blur-sm"></div>
+            <div x-show="forceDeleteModalOpen" class="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+                <div class="flex items-start gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 border border-rose-200 flex items-center justify-center shrink-0">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h3 id="force-delete-store-modal-title" class="text-base font-extrabold text-slate-900">Hapus Toko Secara Permanen?</h3>
+                        <p class="text-xs text-slate-600 mt-1">
+                            Toko beserta seluruh produk dan jasa miliknya akan dihapus secara permanen. Tindakan ini tidak dapat dibatalkan.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="bg-slate-50 rounded-xl border border-slate-200 p-3.5 text-xs space-y-1.5" x-show="selectedForceDeleteStore">
+                    <div class="flex justify-between gap-2">
+                        <span class="text-slate-600">Nama Toko:</span>
+                        <span class="font-bold text-slate-900 text-right" x-text="selectedForceDeleteStore?.name"></span>
+                    </div>
+                    <div class="flex justify-between gap-2">
+                        <span class="text-slate-600">Nama Pemilik Toko:</span>
+                        <span class="font-medium text-slate-800 text-right" x-text="selectedForceDeleteStore?.owner"></span>
+                    </div>
+                    <div class="flex justify-between gap-2">
+                        <span class="text-slate-600">Jumlah Produk yang Akan Dihapus:</span>
+                        <span class="font-bold text-rose-700" x-text="(selectedForceDeleteStore?.products_count ?? 0) + ' produk'"></span>
+                    </div>
+                    <div class="flex justify-between gap-2">
+                        <span class="text-slate-600">Jumlah Jasa yang Akan Dihapus:</span>
+                        <span class="font-bold text-rose-700" x-text="(selectedForceDeleteStore?.services_count ?? 0) + ' jasa'"></span>
+                    </div>
+                    <div class="flex justify-between gap-2">
+                        <span class="text-slate-600">Jumlah Transaksi Aktif:</span>
+                        <span class="font-bold text-slate-900" x-text="selectedForceDeleteStore?.active_orders ?? 0"></span>
+                    </div>
+                    <div class="flex justify-between gap-2">
+                        <span class="text-slate-600">Riwayat Transaksi Dipertahankan:</span>
+                        <span class="font-bold text-slate-900" x-text="selectedForceDeleteStore?.historical_orders ?? 0"></span>
+                    </div>
+                </div>
+
+                <div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 font-medium">
+                    Akun pemilik toko tidak ikut dihapus. Riwayat transaksi yang wajib dipertahankan tetap tersedia.
+                </div>
+
+                <form method="POST" :action="selectedForceDeleteStore?.action" @submit="isSubmitting = true" class="space-y-4">
+                    @csrf
+                    @method('DELETE')
+
+                    <div>
+                        <label for="force_delete_store_confirm_text" class="block text-xs font-semibold text-slate-700 mb-1.5">
+                            Ketik <span class="font-mono font-bold text-rose-700">HAPUS</span> untuk konfirmasi:
+                        </label>
+                        <input
+                            id="force_delete_store_confirm_text"
+                            type="text"
+                            name="confirm_text"
+                            x-model="forceConfirmText"
+                            autocomplete="off"
+                            required
+                            placeholder="HAPUS"
+                            class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900 font-mono focus:border-rose-500 focus:ring-2 focus:ring-rose-200 focus:outline-none"
+                        />
+                    </div>
+
+                    <div class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 pt-1">
+                        <button
+                            type="button"
+                            @click="forceDeleteModalOpen = false"
+                            :disabled="isSubmitting"
+                            class="w-full sm:w-auto min-h-[40px] px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 transition"
+                        >
+                            Batal
+                        </button>
+                        <button
+                            type="submit"
+                            :disabled="isSubmitting || forceConfirmText.trim() !== 'HAPUS'"
+                            class="w-full sm:w-auto min-h-[40px] px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold shadow-sm transition"
+                        >
+                            <span x-text="isSubmitting ? 'Menghapus Permanen...' : 'Hapus Permanen'"></span>
+                        </button>
+                    </div>
                 </form>
             </div>
         </div>

@@ -138,11 +138,12 @@ Route::middleware(['auth', 'seller'])->prefix('penjual')->name('seller.')->group
     // 1. Dashboard Penjual
     Route::get('/', [SellerDashboardController::class, 'index'])->name('dashboard');
 
-    // 2. Pengaturan Profil Toko
+    // 2. Pengaturan Profil Toko & Akun Penjual
     Route::get('/toko', [SellerStoreController::class, 'edit'])->name('store.edit');
     Route::put('/toko', [SellerStoreController::class, 'update'])->name('store.update');
     Route::put('/toko/pengantaran', [SellerStoreController::class, 'updateDelivery'])->name('store.delivery.update');
     Route::patch('/toko/ajukan-ulang', [SellerStoreController::class, 'reapply'])->name('store.reapply');
+    Route::get('/akun/password', [ProfileController::class, 'sellerPassword'])->name('account.password');
 
     // 3. Manajemen Produk Toko
     Route::get('/produk', [SellerProductController::class, 'index'])->name('products.index');
@@ -184,8 +185,9 @@ Route::middleware(['auth', 'seller'])->prefix('penjual')->name('seller.')->group
 
 // Area Khusus Administrator
 Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
-    // 1. Dashboard Admin
+    // 1. Dashboard & Akun Admin
     Route::get('/', [AdminDashboardController::class, 'index'])->name('dashboard');
+    Route::get('/akun/password', [ProfileController::class, 'adminPassword'])->name('account.password');
 
     // 2. Kelola Pengguna
     Route::get('/pengguna', [AdminUserController::class, 'index'])->name('users.index');
@@ -205,7 +207,11 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::patch('/toko/{store}/reject', [AdminStoreController::class, 'reject'])->name('stores.reject');
     Route::patch('/toko/{store}/commission', [AdminStoreController::class, 'updateCommission'])->name('stores.update-commission');
     Route::delete('/toko/{store}', [AdminStoreController::class, 'destroy'])->name('stores.destroy');
+    Route::delete('/toko/{store}/permanen', [AdminStoreController::class, 'forceDestroy'])->name('stores.force-destroy');
     Route::patch('/toko/{store}/pulihkan', [AdminStoreController::class, 'restore'])->name('stores.restore');
+
+    // Pengaturan Akun Admin
+    Route::get('/akun/password', [ProfileController::class, 'adminPassword'])->name('account.password');
 
     // 4. Komisi Platform
     Route::get('/komisi', [AdminCommissionController::class, 'index'])->name('commissions.index');

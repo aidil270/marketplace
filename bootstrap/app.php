@@ -16,6 +16,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'api/doku/notification',
         ]);
         $middleware->web(append: [
+            \Illuminate\Session\Middleware\AuthenticateSession::class,
             \App\Http\Middleware\EnsureUserIsActive::class,
         ]);
         $middleware->alias([

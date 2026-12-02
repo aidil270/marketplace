@@ -23,14 +23,8 @@ class SellerRegisterController extends Controller
     {
         $user = auth()->user();
 
-        // Jika toko sudah pernah dihapus oleh admin, tolak pembuatan toko baru
-        if ($user->store()->withTrashed()->whereNotNull('deleted_at')->exists()) {
-            return redirect()->route('home')
-                ->with('error', 'Toko Anda telah dihapus oleh administrator. Hubungi admin untuk pemulihan toko.');
-        }
-
-        // Jika sudah memiliki toko, langsung arahkan ke dashboard penjual
-        if ($user->store()->withTrashed()->whereNotNull('deleted_at')->exists()) {
+        // Jika toko sudah pernah di-soft-delete oleh admin (belum dihapus permanen), tolak pembuatan toko baru
+        if (! $user->store && $user->store()->withTrashed()->whereNotNull('deleted_at')->whereNull('permanently_deleted_at')->exists()) {
             return redirect()->route('home')
                 ->with('error', 'Toko Anda telah dihapus oleh administrator. Hubungi admin untuk pemulihan toko.');
         }
@@ -49,7 +43,7 @@ class SellerRegisterController extends Controller
     {
         $user = auth()->user();
 
-        if ($user->store()->withTrashed()->whereNotNull('deleted_at')->exists()) {
+        if (! $user->store && $user->store()->withTrashed()->whereNotNull('deleted_at')->whereNull('permanently_deleted_at')->exists()) {
             return redirect()->route('home')
                 ->with('error', 'Toko Anda telah dihapus oleh administrator. Hubungi admin untuk pemulihan toko.');
         }
@@ -59,7 +53,7 @@ class SellerRegisterController extends Controller
         }
 
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:100', 'unique:stores,name'],
+            'name' => ['required', 'string', 'max:100', \Illuminate\Validation\Rule::unique('stores', 'name')->whereNull('permanently_deleted_at')],
             'description' => ['nullable', 'string', 'max:1000'],
             'city' => ['required', 'string', 'max:100'],
             'phone' => ['required', 'string', 'max:20'],

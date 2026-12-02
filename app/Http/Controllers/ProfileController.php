@@ -22,6 +22,26 @@ class ProfileController extends Controller
     }
 
     /**
+     * Tampilkan halaman ganti password pada Seller Center.
+     */
+    public function sellerPassword(Request $request): View
+    {
+        return view('seller.account.password', [
+            'user' => $request->user(),
+        ]);
+    }
+
+    /**
+     * Tampilkan halaman ganti password pada Dashboard Admin.
+     */
+    public function adminPassword(Request $request): View
+    {
+        return view('admin.account.password', [
+            'user' => $request->user(),
+        ]);
+    }
+
+    /**
      * Update the user's profile information.
      */
     public function update(ProfileUpdateRequest $request): RedirectResponse

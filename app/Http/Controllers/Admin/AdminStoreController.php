@@ -4,16 +4,26 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\AdminAuditLog;
+use App\Models\CartItem;
 use App\Models\Complaint;
+use App\Models\Conversation;
+use App\Models\Message;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Payment;
+use App\Models\Product;
+use App\Models\ProductVariant;
+use App\Models\Review;
 use App\Models\Store;
+use App\Models\Wishlist;
 use App\Notifications\StoreVerificationNotification;
+use App\Services\PublicMediaService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class AdminStoreController extends Controller
@@ -26,13 +36,16 @@ class AdminStoreController extends Controller
         $query = Store::with('user')
             ->withCount([
                 'products',
+                'products as physical_products_count' => fn ($q) => $q->withTrashed()->where('listing_type', '!=', Product::LISTING_SERVICE),
+                'products as service_products_count' => fn ($q) => $q->withTrashed()->where('listing_type', Product::LISTING_SERVICE),
                 'orders',
-                'orders as active_orders_count' => fn ($q) => $q->whereIn('status', ['pending', 'processing', 'shipped']),
+                'orders as active_orders_count' => fn ($q) => $q->whereNotIn('status', ['completed', 'cancelled']),
+                'orders as historical_orders_count' => fn ($q) => $q->whereIn('status', ['completed', 'cancelled']),
             ]);
 
         // Filter Status Operasional / Terhapus
         if ($request->status === 'trashed') {
-            $query->onlyTrashed();
+            $query->onlyTrashed()->whereNull('permanently_deleted_at');
         } elseif ($request->status === 'active') {
             $query->where('is_active', true);
         } elseif ($request->status === 'suspended') {
@@ -60,7 +73,7 @@ class AdminStoreController extends Controller
             ? $query->latest('deleted_at')->paginate(10)->withQueryString()
             : $query->latest()->paginate(10)->withQueryString();
 
-        $trashedCount = Store::onlyTrashed()->count();
+        $trashedCount = Store::onlyTrashed()->whereNull('permanently_deleted_at')->count();
 
         return view('admin.stores.index', compact('stores', 'trashedCount'));
     }
@@ -209,6 +222,10 @@ class AdminStoreController extends Controller
                     ->lockForUpdate()
                     ->firstOrFail();
 
+                if ($target->isPermanentlyDeleted()) {
+                    return ['ok' => false, 'message' => 'Toko ini sudah dihapus secara permanen sebelumnya.'];
+                }
+
                 if ($target->trashed()) {
                     return ['ok' => false, 'message' => 'Toko ini sudah dihapus sebelumnya.'];
                 }
@@ -257,6 +274,7 @@ class AdminStoreController extends Controller
         try {
             $result = DB::transaction(function () use ($store, $adminId) {
                 $target = Store::onlyTrashed()
+                    ->whereNull('permanently_deleted_at')
                     ->with('user')
                     ->whereKey($store)
                     ->lockForUpdate()
@@ -296,12 +314,196 @@ class AdminStoreController extends Controller
     }
 
     /**
+     * Hapus permanen toko yang telah di-soft-delete beserta seluruh produk dan jasanya.
+     * - Penawaran tanpa referensi histori di-hard-delete beserta filenya.
+     * - Penawaran/toko dengan referensi transaksi/komplain/chat diarsipkan permanen tanpa merusak histori.
+     */
+    public function forceDestroy(Request $request, int $store): RedirectResponse
+    {
+        $request->validate([
+            'confirm_text' => ['required', 'string', 'in:HAPUS'],
+        ], [
+            'confirm_text.required' => 'Ketik HAPUS untuk mengonfirmasi penghapusan permanen.',
+            'confirm_text.in' => 'Konfirmasi tidak sesuai. Ketik HAPUS dengan huruf kapital.',
+        ]);
+
+        $adminId = (int) Auth::id();
+        $filesToDelete = [];
+
+        try {
+            $result = DB::transaction(function () use ($store, $adminId, &$filesToDelete) {
+                $target = Store::withTrashed()
+                    ->with('user')
+                    ->whereKey($store)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if (! $target->trashed()) {
+                    return [
+                        'ok' => false,
+                        'message' => 'Hapus permanen hanya tersedia untuk toko yang telah melalui proses Soft Delete.',
+                    ];
+                }
+
+                if ($target->isPermanentlyDeleted()) {
+                    return [
+                        'ok' => false,
+                        'message' => 'Toko ini sudah dihapus permanen sebelumnya.',
+                    ];
+                }
+
+                if ($this->hasActiveTransactionsOrComplaints($target)) {
+                    $this->recordStoreAudit($adminId, $target, 'force_delete_store', 'rejected', 'Active transactions or complaints exist');
+
+                    return [
+                        'ok' => false,
+                        'message' => 'Toko tidak dapat dihapus permanen karena masih memiliki transaksi atau komplain yang belum diselesaikan.',
+                    ];
+                }
+
+                $storeName = $target->name;
+                $products = Product::withTrashed()
+                    ->where('store_id', $target->id)
+                    ->with(['images', 'variants'])
+                    ->lockForUpdate()
+                    ->get();
+
+                $hardDeletedCount = 0;
+                $archivedCount = 0;
+
+                foreach ($products as $product) {
+                    // Bersihkan data keranjang dan wishlist untuk seluruh penawaran toko
+                    CartItem::where('product_id', $product->id)->delete();
+                    Wishlist::where('product_id', $product->id)->delete();
+
+                    $hasHistory = OrderItem::where('product_id', $product->id)->exists()
+                        || Review::where('product_id', $product->id)->exists()
+                        || Message::where('product_id', $product->id)->exists();
+
+                    if (! $hasHistory) {
+                        foreach ($product->images as $img) {
+                            if ($img->image_path) {
+                                $filesToDelete[] = $img->image_path;
+                            }
+                        }
+                        foreach ($product->variants as $variant) {
+                            if (! empty($variant->image)) {
+                                $filesToDelete[] = $variant->image;
+                            }
+                        }
+
+                        $product->images()->delete();
+                        $product->variants()->delete();
+                        $product->forceDelete();
+                        $hardDeletedCount++;
+                    } else {
+                        // Hapus varian yang tidak direferensikan oleh histori pesanan
+                        $referencedVariantIds = OrderItem::where('product_id', $product->id)
+                            ->whereNotNull('product_variant_id')
+                            ->pluck('product_variant_id')
+                            ->all();
+
+                        ProductVariant::where('product_id', $product->id)
+                            ->when(! empty($referencedVariantIds), fn ($q) => $q->whereNotIn('id', $referencedVariantIds))
+                            ->delete();
+
+                        // Arsipkan permanen agar tidak dapat dipulihkan atau dibeli kembali
+                        $product->is_active = false;
+                        $product->is_featured = false;
+                        $product->stock = 0;
+                        $product->slug = 'deleted-product-' . $product->id . '-' . Str::lower(Str::random(8));
+                        $product->deleted_at = $product->deleted_at ?? now();
+                        $product->permanently_deleted_at = now();
+                        $product->save();
+                        $archivedCount++;
+                    }
+                }
+
+                // Kumpulkan file logo & banner toko untuk dibersihkan setelah transaksi berhasil
+                if ($target->logo) {
+                    $filesToDelete[] = $target->logo;
+                }
+                if ($target->banner) {
+                    $filesToDelete[] = $target->banner;
+                }
+
+                $hasStoreHistory = Order::where('store_id', $target->id)->exists()
+                    || Complaint::where('store_id', $target->id)->exists()
+                    || Conversation::where('store_id', $target->id)->exists();
+
+                if (! $hasStoreHistory) {
+                    $this->recordStoreAudit(
+                        $adminId,
+                        $target,
+                        'force_delete_store',
+                        'success',
+                        "Permanently hard-deleted store #{$target->id} ({$storeName}); products_hard_deleted={$hardDeletedCount}, products_archived={$archivedCount}"
+                    );
+                    $target->forceDelete();
+
+                    return [
+                        'ok' => true,
+                        'message' => "Toko {$storeName} beserta seluruh produk dan jasanya berhasil dihapus secara permanen.",
+                    ];
+                }
+
+                // Jika toko memiliki histori transaksi/komplain/chat: arsipkan permanen agar histori tetap utuh
+                $target->is_active = false;
+                $target->verification_status = 'rejected';
+                $target->slug = 'deleted-store-' . $target->id . '-' . Str::lower(Str::random(8));
+                $target->logo = null;
+                $target->banner = null;
+                $target->seller_delivery_enabled = false;
+                $target->seller_delivery_fee = 0;
+                $target->seller_delivery_areas = null;
+                $target->seller_delivery_note = null;
+                $target->deleted_at = $target->deleted_at ?? now();
+                $target->permanently_deleted_at = now();
+                $target->save();
+
+                $this->recordStoreAudit(
+                    $adminId,
+                    $target,
+                    'force_delete_store',
+                    'success',
+                    "Permanently archived store #{$target->id} ({$storeName}) with preserved history; products_hard_deleted={$hardDeletedCount}, products_archived={$archivedCount}"
+                );
+
+                return [
+                    'ok' => true,
+                    'message' => "Toko {$storeName} beserta seluruh produk dan jasanya berhasil dihapus permanen dari marketplace, sementara riwayat transaksi tetap dipertahankan.",
+                ];
+            });
+        } catch (\Throwable $e) {
+            Log::error('Gagal menghapus permanen toko', [
+                'admin_id' => $adminId,
+                'target_store_id' => $store,
+                'error' => $e->getMessage(),
+            ]);
+
+            return redirect()->back()->with('error', 'Terjadi kesalahan saat menghapus toko secara permanen.');
+        }
+
+        if (! $result['ok']) {
+            return redirect()->back()->with('error', $result['message']);
+        }
+
+        // Hapus file media toko & penawaran yang sudah tidak digunakan setelah commit DB berhasil
+        foreach (array_unique($filesToDelete) as $filePath) {
+            PublicMediaService::deletePublicFile($filePath);
+        }
+
+        return redirect()->route('admin.stores.index', ['status' => 'trashed'])
+            ->with('success', $result['message']);
+    }
+
+    /**
      * Periksa apakah toko masih memiliki pesanan aktif, pembayaran tertunda, atau komplain aktif.
      */
     private function hasActiveTransactionsOrComplaints(Store $target): bool
     {
         $hasActiveOrders = Order::where('store_id', $target->id)
-            ->whereIn('status', ['pending', 'processing', 'shipped'])
+            ->whereNotIn('status', ['completed', 'cancelled'])
             ->exists();
 
         if ($hasActiveOrders) {

@@ -83,7 +83,13 @@ class Product extends Model
             'service_duration_max' => 'integer',
             'is_active' => 'boolean',
             'is_featured' => 'boolean',
+            'permanently_deleted_at' => 'datetime',
         ];
+    }
+
+    public function isPermanentlyDeleted(): bool
+    {
+        return $this->permanently_deleted_at !== null;
     }
 
     public function store(): BelongsTo
@@ -261,6 +267,7 @@ class Product extends Model
     public function scopeAvailable($query)
     {
         return $query->where('is_active', true)
+            ->whereNull('products.permanently_deleted_at')
             ->where(function ($q) {
                 $q->where(function ($pq) {
                     $pq->where('listing_type', '!=', self::LISTING_SERVICE)
