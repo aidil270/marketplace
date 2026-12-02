@@ -149,10 +149,12 @@
         </div>
 
         <div class="text-center pt-2">
-            <span class="text-sm text-slate-500">Sudah punya akun?</span>
-            <a class="text-sm font-semibold text-secondary hover:text-primary ml-1 underline" href="{{ route('login') }}">
-                Masuk di sini
-            </a>
+            <p class="text-sm text-slate-600">
+                Sudah punya akun?
+                <a class="inline-flex items-center py-2 px-1 font-semibold text-primary hover:text-secondary transition rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-secondary" href="{{ route('login') }}">
+                    Masuk sekarang
+                </a>
+            </p>
         </div>
     </form>
 </x-guest-layout>

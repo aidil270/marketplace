@@ -43,5 +43,17 @@
                 {{ __('Masuk') }}
             </x-primary-button>
         </div>
+
+        <div class="mt-6 pt-5 border-t border-slate-100 text-center">
+            <p class="text-sm text-slate-600">
+                Belum punya akun?
+                <a
+                    href="{{ route('register') }}"
+                    class="inline-flex items-center py-2 px-1 font-semibold text-primary hover:text-secondary transition rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-secondary"
+                >
+                    Daftar sekarang
+                </a>
+            </p>
+        </div>
     </form>
 </x-guest-layout>
